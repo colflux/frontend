@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useUsuarioDrawerStore } from '@/store/useUsuarioDrawerStore'
 import { useInstituciones, useCrearUsuario, useActualizarUsuario } from '@/hooks/useUsuarioMutations'
 import type { NivelAcceso } from '@/types'
@@ -28,24 +28,30 @@ export function UsuarioDrawer() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    if (!open) return
-    if (editingUsuario) {
-      setNombre(editingUsuario.nombre)
-      setCorreo(editingUsuario.correo || editingUsuario.correo_institucional || '')
-      setCargo(editingUsuario.cargo || '')
-      setInstitucionId(editingUsuario.institucion ? String(editingUsuario.institucion) : '')
-      setNivel(editingUsuario.nivel)
-    } else {
-      setNombre('')
-      setCorreo('')
-      setCargo('')
-      setInstitucionId('')
-      setNivel('reportador')
+  // Reiniciar el formulario cada vez que se abre el drawer, sin useEffect
+  // -ver react-hooks/set-state-in-effect-.
+  const resetSignature = JSON.stringify([open, editingUsuario?.id ?? null])
+  const [ultimoResetSignature, setUltimoResetSignature] = useState('')
+  if (resetSignature !== ultimoResetSignature) {
+    setUltimoResetSignature(resetSignature)
+    if (open) {
+      if (editingUsuario) {
+        setNombre(editingUsuario.nombre)
+        setCorreo(editingUsuario.correo || editingUsuario.correo_institucional || '')
+        setCargo(editingUsuario.cargo || '')
+        setInstitucionId(editingUsuario.institucion ? String(editingUsuario.institucion) : '')
+        setNivel(editingUsuario.nivel)
+      } else {
+        setNombre('')
+        setCorreo('')
+        setCargo('')
+        setInstitucionId('')
+        setNivel('reportador')
+      }
+      setPassword('')
+      setError('')
     }
-    setPassword('')
-    setError('')
-  }, [open, editingUsuario])
+  }
 
   const guardando = crearUsuario.isPending || actualizarUsuario.isPending
 

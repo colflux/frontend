@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useProyectoDrawerStore } from '@/store/useProyectoDrawerStore'
 import { useCrearProyecto, useActualizarProyecto } from '@/hooks/useProyectoMutations'
 import { useInstituciones } from '@/hooks/useUsuarioMutations'
@@ -22,27 +22,33 @@ export function ProyectoDrawer() {
   const [institucionesIds, setInstitucionesIds] = useState<number[]>([])
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    if (!open) return
-    if (editingProyecto) {
-      setNombre(editingProyecto.nombre)
-      setFechaInicio(editingProyecto.fecha_inicio || '')
-      setFechaFin(editingProyecto.fecha_fin || '')
-      setCoordinador(editingProyecto.coordinador || '')
-      setCorreo(editingProyecto.correo_coordinador || '')
-      setObjetivo(editingProyecto.objetivo_general || '')
-      setInstitucionesIds(editingProyecto.instituciones ?? [])
-    } else {
-      setNombre('')
-      setFechaInicio('')
-      setFechaFin('')
-      setCoordinador('')
-      setCorreo('')
-      setObjetivo('')
-      setInstitucionesIds([])
+  // Reiniciar el formulario cada vez que se abre el drawer, sin useEffect
+  // -ver react-hooks/set-state-in-effect-.
+  const resetSignature = JSON.stringify([open, editingProyecto?.id ?? null])
+  const [ultimoResetSignature, setUltimoResetSignature] = useState('')
+  if (resetSignature !== ultimoResetSignature) {
+    setUltimoResetSignature(resetSignature)
+    if (open) {
+      if (editingProyecto) {
+        setNombre(editingProyecto.nombre)
+        setFechaInicio(editingProyecto.fecha_inicio || '')
+        setFechaFin(editingProyecto.fecha_fin || '')
+        setCoordinador(editingProyecto.coordinador || '')
+        setCorreo(editingProyecto.correo_coordinador || '')
+        setObjetivo(editingProyecto.objetivo_general || '')
+        setInstitucionesIds(editingProyecto.instituciones ?? [])
+      } else {
+        setNombre('')
+        setFechaInicio('')
+        setFechaFin('')
+        setCoordinador('')
+        setCorreo('')
+        setObjetivo('')
+        setInstitucionesIds([])
+      }
+      setError('')
     }
-    setError('')
-  }, [open, editingProyecto])
+  }
 
   const guardando = crearProyecto.isPending || actualizarProyecto.isPending
 

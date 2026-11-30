@@ -397,7 +397,7 @@ export function GeoMap({ onSelectSitio }: Props) {
       popup.on('open', () => {
         popup.getElement()
           ?.querySelector('.ver-detalle-btn')
-          ?.addEventListener('click', () => onSelectSitio?.(feature))
+          ?.addEventListener('click', () => onSelectSitioRef.current?.(feature))
       })
 
       const marker = new maplibregl.Marker({ element: el })

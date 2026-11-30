@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 interface Props {
   clave: string
@@ -13,9 +13,13 @@ export function DatosTableFilterInput({ clave, value, onChange }: Props) {
   const [local, setLocal] = useState(value)
   const timeoutRef = useRef<number | undefined>(undefined)
 
-  useEffect(() => {
+  // Resincronizar con `value` (ej. al limpiar filtros desde afuera) sin
+  // useEffect -ver react-hooks/set-state-in-effect-.
+  const [ultimoValue, setUltimoValue] = useState(value)
+  if (value !== ultimoValue) {
+    setUltimoValue(value)
     setLocal(value)
-  }, [value])
+  }
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const valor = e.target.value

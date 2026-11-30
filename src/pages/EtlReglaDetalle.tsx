@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Card } from '@/components/common/Card'
 import { ConfirmModal } from '@/components/common/ConfirmModal'
@@ -11,7 +11,8 @@ const inputClass =
   'bg-surface border border-border text-fg text-sm rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-brand-teal w-56'
 
 function contextoLegible(contexto: Record<string, string | number | null> & { caso?: string }) {
-  const { caso: _caso, ...resto } = contexto
+  const resto = { ...contexto }
+  delete resto.caso
   return Object.entries(resto)
     .map(([k, v]) => `${k}: ${v ?? '—'}`)
     .join(' · ')
@@ -33,9 +34,13 @@ export function EtlReglaDetalle() {
   const [confirmandoAplicar, setConfirmandoAplicar] = useState(false)
   const [loteConfirmandoDeshacer, setLoteConfirmandoDeshacer] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (d) setParametros(d.parametros)
-  }, [d])
+  // Sincronizar `parametros` con lo que llega de la API cada vez que cambia
+  // (ej. tras refetch), sin useEffect -ver react-hooks/set-state-in-effect-.
+  const [ultimoD, setUltimoD] = useState(d)
+  if (d && d !== ultimoD) {
+    setUltimoD(d)
+    setParametros(d.parametros)
+  }
 
   const { start: iniciarTour } = useOnboardingTour({
     tourId: 'etl-regla-detalle',
