@@ -65,8 +65,11 @@ export function SiteDetailPanel({ sitio, onClose }: Props) {
 
   const tab = DETALLE_TABS.find((t) => t.key === activeTab) ?? DETALLE_TABS[0]
 
-  // Al abrir un sitio nuevo, reiniciar todo el estado del panel.
-  useEffect(() => {
+  // Al abrir un sitio nuevo, reiniciar todo el estado del panel, sin
+  // useEffect -ver react-hooks/set-state-in-effect-.
+  const [ultimoSitioId, setUltimoSitioId] = useState(sitio.properties.id)
+  if (sitio.properties.id !== ultimoSitioId) {
+    setUltimoSitioId(sitio.properties.id)
     setProyectoId(sitio.properties.proyectos[0]?.id ?? null)
     setActiveTab(DETALLE_TABS[0].key)
     setFiltrosInput({})
@@ -74,8 +77,7 @@ export function SiteDetailPanel({ sitio, onClose }: Props) {
     setOffset(0)
     setActiveSection('datos')
     setExportError(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sitio.properties.id])
+  }
 
   const handleDescargarExcel = async () => {
     if (proyectoId == null) return
@@ -156,13 +158,12 @@ export function SiteDetailPanel({ sitio, onClose }: Props) {
 
   const tabsVisibles = DETALLE_TABS.filter((_, i) => (tabsConDatos[i].data?.total ?? 0) > 0)
 
-  // Si la pestaña actualmente seleccionada quedó vacía, saltar a la primera que sí tenga datos.
-  useEffect(() => {
-    if (tabsVisibles.length && !tabsVisibles.some((t) => t.key === activeTab)) {
-      setActiveTab(tabsVisibles[0].key)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabsVisibles.map((t) => t.key).join(',')])
+  // Si la pestaña actualmente seleccionada quedó vacía, saltar a la primera
+  // que sí tenga datos (se estabiliza sola: una vez corregido, deja de
+  // cumplirse la condición).
+  if (tabsVisibles.length && !tabsVisibles.some((t) => t.key === activeTab)) {
+    setActiveTab(tabsVisibles[0].key)
+  }
 
   const { data, isLoading, isFetching } = useDatosProyecto(proyectoId, {
     vista: tab.vista, sitio: sitioId, filtros: filtrosEfectivos, ...rangoFechas, offset, limite: LIMITE,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { DatosTabs, TABS, type TabDef } from '@/components/etl-datos/DatosTabs'
+import { DatosTabs } from '@/components/etl-datos/DatosTabs'
+import { TABS, type TabDef } from '@/components/etl-datos/tabsDef'
 import { TorreVariableTabs } from '@/components/etl-datos/TorreVariableTabs'
 import { DatosToolbar } from '@/components/etl-datos/DatosToolbar'
 import { DatosTable } from '@/components/etl-datos/DatosTable'

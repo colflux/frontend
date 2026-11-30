@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useFuenteDrawerStore } from '@/store/useFuenteDrawerStore'
 import { useProyectoDrawerStore } from '@/store/useProyectoDrawerStore'
@@ -74,30 +74,43 @@ export function FuenteDrawer() {
   // EtlUploadTorre.tsx. Este drawer solo crea la FuenteDatos y manda para allá.
   const esTorre = metodologia === 'flujos' && fuenteTipoContext === 'torre'
 
-  useEffect(() => {
-    if (!open) return
-    if (editingFuente) {
-      setMetodologia(editingFuente.metodologia || '')
-      setProyectoId(editingFuente.proyecto?.id ? String(editingFuente.proyecto.id) : '')
-      setInstitucionId(editingFuente.institucion?.id ? String(editingFuente.institucion.id) : '')
-      setUrl(editingFuente.url || '')
-      setDescripcion(editingFuente.descripcion || '')
-    } else {
-      // Predeterminada a la metodología de la card desde la que se abrió el
-      // modal (decisión de equipo, 2026-11-02), pero se puede cambiar.
-      setMetodologia(metodologiaContext || '')
-      setProyectoId(proyectoContextId ? String(proyectoContextId) : '')
-      // Predeterminada a la entidad del usuario que inició sesión (decisión
-      // de equipo, 2026-11-02), pero se puede cambiar.
-      setInstitucionId(usuarioActual?.institucion ? String(usuarioActual.institucion) : '')
-      setUrl('')
-      setDescripcion('')
+  // Reiniciar el formulario cada vez que se abre el drawer (al editar o al
+  // crear con el contexto de la card desde la que se abrió), sin useEffect
+  // -ver react-hooks/set-state-in-effect-.
+  const resetSignature = JSON.stringify([
+    open,
+    editingFuente?.id ?? null,
+    proyectoContextId,
+    metodologiaContext,
+    usuarioActual?.id ?? null,
+  ])
+  const [ultimoResetSignature, setUltimoResetSignature] = useState('')
+  if (resetSignature !== ultimoResetSignature) {
+    setUltimoResetSignature(resetSignature)
+    if (open) {
+      if (editingFuente) {
+        setMetodologia(editingFuente.metodologia || '')
+        setProyectoId(editingFuente.proyecto?.id ? String(editingFuente.proyecto.id) : '')
+        setInstitucionId(editingFuente.institucion?.id ? String(editingFuente.institucion.id) : '')
+        setUrl(editingFuente.url || '')
+        setDescripcion(editingFuente.descripcion || '')
+      } else {
+        // Predeterminada a la metodología de la card desde la que se abrió el
+        // modal (decisión de equipo, 2026-11-02), pero se puede cambiar.
+        setMetodologia(metodologiaContext || '')
+        setProyectoId(proyectoContextId ? String(proyectoContextId) : '')
+        // Predeterminada a la entidad del usuario que inició sesión (decisión
+        // de equipo, 2026-11-02), pero se puede cambiar.
+        setInstitucionId(usuarioActual?.institucion ? String(usuarioActual.institucion) : '')
+        setUrl('')
+        setDescripcion('')
+      }
+      setArchivo(null)
+      setError('')
+      setNuevaEntidadAbierta(false)
+      setNuevaEntidadNombre('')
     }
-    setArchivo(null)
-    setError('')
-    setNuevaEntidadAbierta(false)
-    setNuevaEntidadNombre('')
-  }, [open, editingFuente, proyectoContextId, metodologiaContext, usuarioActual])
+  }
 
   // Al elegir entidad, el desplegable de Proyecto se acota a los proyectos
   // asociados a esa entidad (decisión de equipo, 2026-11-02). Sin entidad
@@ -109,11 +122,9 @@ export function FuenteDrawer() {
     return proyectos.filter((p) => p.instituciones.includes(institucionNum))
   }, [proyectos, institucionId])
 
-  useEffect(() => {
-    if (!proyectoId || !proyectos) return
-    if (proyectosFiltrados.some((p) => String(p.id) === proyectoId)) return
+  if (proyectoId && proyectos && !proyectosFiltrados.some((p) => String(p.id) === proyectoId)) {
     setProyectoId('')
-  }, [proyectosFiltrados, proyectoId, proyectos])
+  }
 
   async function handleCrearEntidad() {
     const nombreTrim = nuevaEntidadNombre.trim()
