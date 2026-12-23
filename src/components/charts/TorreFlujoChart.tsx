@@ -57,7 +57,7 @@ export function TorreFlujoChart({ sitioId, variable }: Props) {
               borderRadius: 6,
             }}
             labelStyle={{ color: isDark ? '#e2e8f0' : '#0f172a' }}
-            formatter={(v: number) => [`${v}${unidad ? ` ${formatUnidad(unidad)}` : ''}`, label]}
+            formatter={(v) => [`${v}${unidad ? ` ${formatUnidad(unidad)}` : ''}`, label]}
           />
           <Line type="monotone" dataKey="valor" stroke={CATEGORIA_COLORS.torre} strokeWidth={2} dot={false} />
         </LineChart>
