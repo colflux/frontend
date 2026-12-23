@@ -91,4 +91,32 @@ export function parseUltimaMedicion(raw: unknown): UltimaMedicionCO2 | null {
   return raw as UltimaMedicionCO2
 }
 
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+function rgbToHex([r, g, b]: [number, number, number]): string {
+  return '#' + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')
+}
+
+function lerpColor(c1: string, c2: string, t: number): string {
+  const [r1, g1, b1] = hexToRgb(c1)
+  const [r2, g2, b2] = hexToRgb(c2)
+  return rgbToHex([r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t])
+}
+
+/** Versión en JS puro (sin expresión de maplibre) de buildFillColorExpression, para
+ * colorear elementos DOM (markers) por valor sobre low→mid→high, ej. mapa de calor
+ * de torres EC en MiniMap. */
+export function colorForValue(valor: number | null, min: number, max: number): string {
+  if (valor == null) return COLOR_NO_DATA
+  if (min >= max) return COLOR_MID
+  const mid = (min + max) / 2
+  if (valor <= min) return COLOR_LOW
+  if (valor >= max) return COLOR_HIGH
+  if (valor <= mid) return lerpColor(COLOR_LOW, COLOR_MID, (valor - min) / (mid - min))
+  return lerpColor(COLOR_MID, COLOR_HIGH, (valor - mid) / (max - mid))
+}
+
 export { COLOR_LOW, COLOR_MID, COLOR_HIGH, COLOR_NO_DATA }

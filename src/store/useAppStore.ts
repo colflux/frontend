@@ -4,6 +4,8 @@ import type { DimensionBiomasa, FilterState, GasType, GeoDrillEntity, MapViewMod
 interface AppStore {
   filters: FilterState
   setYear: (year: number | null) => void
+  setMonth: (month: number | null) => void
+  setDay: (day: number | null) => void
   setGas: (gas: GasType) => void
   setProyecto: (proyectoId: number | null) => void
 
@@ -36,15 +38,23 @@ interface AppStore {
   setFlujosAnalizadorId: (id: number | string | null) => void
   flujosCondicionLuzId: number | string | null
   setFlujosCondicionLuzId: (id: number | string | null) => void
+  torreVariable: string | null
+  setTorreVariable: (variable: string | null) => void
 }
 
 export const useAppStore = create<AppStore>((set) => ({
   filters: {
     year: null,
+    month: null,
+    day: null,
     gas: 'CO2',
     proyectoId: null,
   },
-  setYear: (year) => set((s) => ({ filters: { ...s.filters, year } })),
+  // Cambiar el año descarta mes/día -ya no corresponden al año nuevo-; cambiar
+  // el mes descarta el día por la misma razón.
+  setYear: (year) => set((s) => ({ filters: { ...s.filters, year, month: null, day: null } })),
+  setMonth: (month) => set((s) => ({ filters: { ...s.filters, month, day: null } })),
+  setDay: (day) => set((s) => ({ filters: { ...s.filters, day } })),
   setGas: (gas) => set((s) => ({ filters: { ...s.filters, gas } })),
   setProyecto: (proyectoId) => set((s) => ({ filters: { ...s.filters, proyectoId } })),
 
@@ -58,6 +68,7 @@ export const useAppStore = create<AppStore>((set) => ({
       cosProfundidad: null,
       flujosAnalizadorId: null,
       flujosCondicionLuzId: null,
+      torreVariable: 'co2_flux',
     }),
 
   mapViewMode: 'sitios',
@@ -84,4 +95,6 @@ export const useAppStore = create<AppStore>((set) => ({
   setFlujosAnalizadorId: (flujosAnalizadorId) => set({ flujosAnalizadorId }),
   flujosCondicionLuzId: null,
   setFlujosCondicionLuzId: (flujosCondicionLuzId) => set({ flujosCondicionLuzId }),
+  torreVariable: null,
+  setTorreVariable: (torreVariable) => set({ torreVariable }),
 }))

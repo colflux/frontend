@@ -7,6 +7,7 @@ import { downloadFile } from '@/utils/download'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useAppStore } from '@/store/useAppStore'
 import { ENTIDAD_MAP } from '@/utils/catalogoModel'
+import { TorreFlujoChart } from '@/components/charts/TorreFlujoChart'
 import type { SitioFeature, VistaDatos } from '@/types'
 
 interface Props {
@@ -28,6 +29,7 @@ const DETALLE_TABS: { key: string; label: string; vista: VistaDatos; gasFiltro?:
   { key: 'CH4', label: 'CH4', vista: 'submuestra_gei', gasFiltro: 'CH' },
   { key: 'unidad_muestreo', label: 'Unidad de Muestreo / Experimental', vista: 'unidad_muestreo' },
   { key: 'clima', label: 'Clima', vista: 'clima' },
+  { key: 'torre', label: 'Torre EC', vista: 'torre' },
 ]
 
 // Color por modelo: mismo criterio que la tabla del ETL (`DatosTable.tsx`) —
@@ -41,6 +43,7 @@ function colorDeModelo(modelo: string): string {
 export function SiteDetailPanel({ sitio, onClose }: Props) {
   const token = useAuthStore((s) => s.token)
   const year = useAppStore((s) => s.filters.year)
+  const torreVariable = useAppStore((s) => s.torreVariable)
   const flujosCondicionLuzId = useAppStore((s) => s.flujosCondicionLuzId)
   const flujosAnalizadorId = useAppStore((s) => s.flujosAnalizadorId)
   // El store guarda el id del analizador (para /api/geo/resumen-categorico/,
@@ -182,6 +185,8 @@ export function SiteDetailPanel({ sitio, onClose }: Props) {
   const total = data?.total ?? 0
   const nColumnas = data?.columnas.length ?? 0
 
+  const tieneTorre = Object.keys(sitio.properties.resumen_torre ?? {}).length > 0
+
   const sectionTabClass = (key: 'graficas' | 'datos') =>
     `px-3 py-1.5 text-xs font-semibold uppercase tracking-wider rounded-t-md transition-colors ${
       activeSection === key
@@ -197,7 +202,7 @@ export function SiteDetailPanel({ sitio, onClose }: Props) {
       <div className="w-full flex items-center justify-between px-4 pt-2 border-b border-border">
         <div className="flex gap-1">
           <button onClick={() => setActiveSection('graficas')} className={sectionTabClass('graficas')}>
-            Gráficas <span className="normal-case font-normal text-fg-subtle">(Próximamente)</span>
+            Gráficas{!tieneTorre && <span className="normal-case font-normal text-fg-subtle"> (Próximamente)</span>}
           </button>
           <button onClick={() => setActiveSection('datos')} className={sectionTabClass('datos')}>
             Datos detallados
@@ -232,8 +237,12 @@ export function SiteDetailPanel({ sitio, onClose }: Props) {
       </div>
 
       {activeSection === 'graficas' && (
-        <div className="overflow-auto px-4 py-8 text-center text-sm text-fg-subtle">
-          Esta sección está próximamente disponible.
+        <div className="overflow-auto px-4 py-4">
+          {tieneTorre ? (
+            <TorreFlujoChart sitioId={sitioId} variable={torreVariable ?? 'co2_flux'} />
+          ) : (
+            <p className="py-8 text-center text-sm text-fg-subtle">Esta sección está próximamente disponible.</p>
+          )}
         </div>
       )}
 

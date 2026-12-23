@@ -5,8 +5,8 @@ import { Footer } from './Footer'
 import { AppSidebar } from './AppSidebar'
 import { ChatWidget } from '@/components/chat/ChatWidget'
 
-const SIDEBAR_ROUTES = ['/mapas', '/dashboard', '/reportar']
-const NO_FOOTER_ROUTES = ['/mapas']
+const SIDEBAR_ROUTES = ['/mapas', '/capas', '/multi-mapa', '/dashboard', '/reportar']
+const NO_FOOTER_ROUTES = ['/mapas', '/capas', '/multi-mapa']
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()

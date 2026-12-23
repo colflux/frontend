@@ -15,6 +15,7 @@ const NOMBRES_NIVEL: Record<NivelAcceso, string> = {
   investigador: 'Investigador',
   reportador: 'Reportador',
   admin: 'Administrador',
+  super_admin: 'Super administrador',
 }
 
 export function SolicitarNivelModal({ open, onClose }: Props) {

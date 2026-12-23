@@ -12,6 +12,7 @@ const NIVELES: { valor: NivelAcceso; nombre: string }[] = [
   { valor: 'investigador', nombre: 'Investigador' },
   { valor: 'reportador', nombre: 'Reportador' },
   { valor: 'admin', nombre: 'Administrador' },
+  { valor: 'super_admin', nombre: 'Super administrador' },
 ]
 
 export function UsuarioDrawer() {

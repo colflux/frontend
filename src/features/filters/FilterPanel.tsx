@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Select } from '@/components/common/Select'
 import { Collapsible } from '@/components/common/Collapsible'
 import { useAppStore } from '@/store/useAppStore'
@@ -7,7 +7,7 @@ import { useResumenGeo } from '@/hooks/useResumenGeo'
 import { useResumenCategorico } from '@/hooks/useResumenCategorico'
 import { useCosPorProfundidad } from '@/hooks/useCosPorProfundidad'
 import { buildGeoResumenBaseFilters, metodologiaToCategoria } from '@/utils/geoFilters'
-import { GAS_LABELS } from '@/utils/formatters'
+import { GAS_LABELS, TORRE_VARIABLE_GROUPS } from '@/utils/formatters'
 import type { DimensionBiomasa, GasType, Metodologia, SitioProyecto } from '@/types'
 
 const GAS_OPTIONS: { value: GasType; label: string; disabled?: boolean }[] = [
@@ -20,6 +20,7 @@ const METODOLOGIA_OPTIONS: { value: Metodologia; label: string }[] = [
   { value: 'biomasa', label: 'Biomasa' },
   { value: 'cos', label: 'Carbono orgánico del suelo (COS)' },
   { value: 'flujos', label: 'Flujos de GEI' },
+  { value: 'torre', label: 'Torre EC' },
 ]
 
 const BIOMASA_DIMENSION_OPTIONS: { value: DimensionBiomasa; label: string }[] = [
@@ -28,10 +29,32 @@ const BIOMASA_DIMENSION_OPTIONS: { value: DimensionBiomasa; label: string }[] = 
   { value: 'especie', label: 'Especie' },
 ]
 
+const MESES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+]
+
 export function FilterPanel() {
+  // La sección "Espacial" empieza cerrada -ver más abajo-: sus 4 queries
+  // (región/departamento/municipio/vereda) solo se piden mientras está
+  // abierta, para no disparar 4 llamadas de más en cada cambio de filtro
+  // (año/mes/día/variable) cuando el usuario ni siquiera la mira.
+  const [espacialAbierto, setEspacialAbierto] = useState(false)
   const {
     filters,
     setYear,
+    setMonth,
+    setDay,
     setGas,
     setProyecto,
     metodologia,
@@ -52,6 +75,8 @@ export function FilterPanel() {
     setFlujosAnalizadorId,
     flujosCondicionLuzId,
     setFlujosCondicionLuzId,
+    torreVariable,
+    setTorreVariable,
   } = useAppStore()
   const { data: sitios } = useSitios()
 
@@ -83,24 +108,30 @@ export function FilterPanel() {
   const categoria = useMemo(() => metodologiaToCategoria(metodologia), [metodologia])
   const baseGeoFilters = useMemo(
     () =>
-      buildGeoResumenBaseFilters(filters, metodologia, {
-        analizadorId: flujosAnalizadorId,
-        condicionLuzId: flujosCondicionLuzId,
-      }),
-    [filters, metodologia, flujosAnalizadorId, flujosCondicionLuzId]
+      buildGeoResumenBaseFilters(
+        filters,
+        metodologia,
+        { analizadorId: flujosAnalizadorId, condicionLuzId: flujosCondicionLuzId },
+        torreVariable
+      ),
+    [filters, metodologia, flujosAnalizadorId, flujosCondicionLuzId, torreVariable]
   )
 
-  const { data: regionesData } = useResumenGeo('region', baseGeoFilters)
-  const { data: departamentosData } = useResumenGeo('departamento', { ...baseGeoFilters, region: region?.id })
+  const { data: regionesData } = useResumenGeo('region', baseGeoFilters, espacialAbierto)
+  const { data: departamentosData } = useResumenGeo(
+    'departamento',
+    { ...baseGeoFilters, region: region?.id },
+    espacialAbierto
+  )
   const { data: municipiosData } = useResumenGeo(
     'municipio',
     { ...baseGeoFilters, region: region?.id, departamento: departamento?.id },
-    departamento != null
+    espacialAbierto && departamento != null
   )
   const { data: veredasData } = useResumenGeo(
     'vereda',
     { ...baseGeoFilters, region: region?.id, departamento: departamento?.id, municipio: municipio?.id },
-    municipio != null
+    espacialAbierto && municipio != null
   )
 
   const regionOptions = useMemo(
@@ -207,6 +238,38 @@ export function FilterPanel() {
         </div>
       )}
 
+      {metodologia === 'torre' && (
+        <div className="flex flex-col gap-3">
+          <Select
+            label="Variable"
+            value={torreVariable ?? 'co2_flux'}
+            options={TORRE_VARIABLE_GROUPS.flatMap((g) =>
+              g.opciones.map((o) => ({ value: o.value, label: `${o.icono} ${o.label}` }))
+            )}
+            onChange={(v) => setTorreVariable(v || null)}
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {TORRE_VARIABLE_GROUPS.flatMap((g) => g.opciones)
+              .slice(0, 6)
+              .map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => setTorreVariable(o.value)}
+                  title={o.label}
+                  className={`flex items-center justify-center w-7 h-7 rounded-full border text-sm transition-colors ${
+                    (torreVariable ?? 'co2_flux') === o.value
+                      ? 'border-brand-teal bg-brand-teal-light'
+                      : 'border-border hover:bg-surface'
+                  }`}
+                >
+                  {o.icono}
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
+
       <Collapsible title="Temporal">
         <Select
           label="Año"
@@ -218,15 +281,31 @@ export function FilterPanel() {
           onChange={(v) => setYear(v ? Number(v) : null)}
         />
         <Select
-          label="Fecha (año - día)"
-          value=""
-          disabled
-          options={[{ value: '', label: 'Próximamente' }]}
-          onChange={() => {}}
+          label="Mes"
+          value={filters.month != null ? String(filters.month) : ''}
+          disabled={filters.year == null}
+          options={[
+            { value: '', label: filters.year == null ? 'Elegí un año primero' : 'Todos los meses' },
+            ...MESES.map((label, i) => ({ value: String(i + 1), label })),
+          ]}
+          onChange={(v) => setMonth(v ? Number(v) : null)}
+        />
+        <Select
+          label="Día"
+          value={filters.day != null ? String(filters.day) : ''}
+          disabled={filters.month == null}
+          options={[
+            { value: '', label: filters.month == null ? 'Elegí un mes primero' : 'Todo el mes' },
+            ...Array.from(
+              { length: filters.year != null && filters.month != null ? new Date(filters.year, filters.month, 0).getDate() : 31 },
+              (_, i) => ({ value: String(i + 1), label: String(i + 1) })
+            ),
+          ]}
+          onChange={(v) => setDay(v ? Number(v) : null)}
         />
       </Collapsible>
 
-      <Collapsible title="Espacial">
+      <Collapsible title="Espacial" open={espacialAbierto} onToggle={setEspacialAbierto}>
         <Select
           label="Proyecto / Entidad"
           value={filters.proyectoId != null ? String(filters.proyectoId) : ''}

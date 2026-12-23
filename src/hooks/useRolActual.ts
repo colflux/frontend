@@ -1,7 +1,7 @@
 import { useAuthStore } from '@/store/useAuthStore'
 import type { NivelAcceso } from '@/types'
 
-const NIVELES_ACCESO: NivelAcceso[] = ['ciudadano', 'investigador', 'reportador', 'admin']
+const NIVELES_ACCESO: NivelAcceso[] = ['ciudadano', 'investigador', 'reportador', 'admin', 'super_admin']
 
 export function useRolActual() {
   const usuario = useAuthStore((s) => s.usuario)
@@ -16,6 +16,7 @@ export function useRolActual() {
     tieneNivel,
     puedeDescargar: tieneNivel('investigador'),
     puedeSubirDatos: tieneNivel('reportador'),
-    isAdmin: nivel === 'admin',
+    isAdmin: tieneNivel('admin'),
+    isSuperAdmin: nivel === 'super_admin',
   }
 }

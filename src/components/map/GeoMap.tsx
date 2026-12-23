@@ -5,17 +5,31 @@ import { useSitios } from '@/hooks/useSitios'
 import { useResumenGeo } from '@/hooks/useResumenGeo'
 import { useAppStore } from '@/store/useAppStore'
 import { useThemeStore } from '@/store/useThemeStore'
-import { CATEGORIA_COLORS, CATEGORIA_LABELS, GAS_COLORS, formatValor, formatUnidad } from '@/utils/formatters'
+import {
+  CATEGORIA_COLORS,
+  CATEGORIA_LABELS,
+  GAS_COLORS,
+  TORRE_VARIABLE_LABELS,
+  TORRE_VARIABLE_RANGES,
+  formatValor,
+  formatUnidad,
+} from '@/utils/formatters'
 import { buildGeoResumenBaseFilters, metodologiaToCategoria } from '@/utils/geoFilters'
+import { circlePolygon } from '@/utils/geoCircle'
 import {
   buildFillColorExpression,
   computeBounds,
   getMetricValues,
   parseUltimaMedicion,
+  COLOR_LOW,
+  COLOR_MID,
+  COLOR_HIGH,
+  COLOR_NO_DATA,
   type MetricField,
 } from '@/utils/choropleth'
 import { GeoBreadcrumb } from './GeoBreadcrumb'
 import { ChoroplethLegend } from './ChoroplethLegend'
+import { FootprintLegend } from './FootprintLegend'
 import type { GeoNivel, GeoResumenFeature, GeoResumenFilters, SitiosFilters, SitioFeature } from '@/types'
 
 const LIGHT_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
@@ -46,6 +60,13 @@ const RESUMEN_FILL_LAYER = 'resumen-fill'
 const RESUMEN_OUTLINE_LAYER = 'resumen-outline'
 const RESUMEN_CIRCLE_LAYER = 'resumen-circle'
 
+const FOOTPRINT_SOURCE_ID = 'torre-footprint'
+const FOOTPRINT_FILL_LAYER = 'torre-footprint-fill'
+const FOOTPRINT_OUTLINE_LAYER = 'torre-footprint-outline'
+// Footprint de referencia: el radio -en metros- que alcanza el 90% de la
+// señal medida por la torre (ver TIPO_VARIABLE_CHOICES en el backend).
+const FOOTPRINT_VARIABLE = 'footprint_x_90'
+
 interface Props {
   onSelectSitio?: (sitio: SitioFeature) => void
 }
@@ -70,6 +91,7 @@ export function GeoMap({ onSelectSitio }: Props) {
     resetDrill,
     flujosAnalizadorId,
     flujosCondicionLuzId,
+    torreVariable,
   } = useAppStore()
   const isDark = useThemeStore((s) => s.theme === 'dark')
   const [basemap, setBasemap] = useState<BasemapMode>('map')
@@ -93,13 +115,13 @@ export function GeoMap({ onSelectSitio }: Props) {
   )
 
   const resumenFilters = useMemo<GeoResumenFilters>(() => {
-    const f = buildGeoResumenBaseFilters(filters, metodologia, flujosFiltros)
+    const f = buildGeoResumenBaseFilters(filters, metodologia, flujosFiltros, torreVariable)
     if (region) f.region = region.id
     if (departamento) f.departamento = departamento.id
     if (municipio) f.municipio = municipio.id
     if (vereda) f.vereda = vereda.id
     return f
-  }, [filters, metodologia, flujosFiltros, region, departamento, municipio, vereda])
+  }, [filters, metodologia, flujosFiltros, torreVariable, region, departamento, municipio, vereda])
 
   const { data: resumenData } = useResumenGeo(nivel, resumenFilters, mapViewMode === 'regiones')
 
@@ -112,10 +134,38 @@ export function GeoMap({ onSelectSitio }: Props) {
     const resto: GeoResumenFilters = { ...resumenFilters }
     delete resto.categoria
     delete resto.gas
+    delete resto.variable
     return resto
   }, [resumenFilters])
 
   const { data: sitios } = useSitios(sitiosFilters)
+
+  // Datos de la leyenda del footprint (variable activa, rango de valores y
+  // unidad): se calculan acá -no dentro de syncFootprint, que es imperativo
+  // y no re-renderiza React- para poder mostrarlos en la card de la UI.
+  const footprintLegendData = useMemo(() => {
+    if (categoria !== 'torre' || !sitios?.features.length) return null
+    const variableActiva = torreVariable ?? 'co2_flux'
+    // Hay al menos un sitio con footprint medido -si no, no tiene sentido
+    // mostrar la leyenda aunque el umbral de la variable sea fijo-.
+    const hayFootprint = sitios.features.some(
+      (f) => (f.properties.resumen_torre?.[FOOTPRINT_VARIABLE]?.ultima_medicion?.valor ?? 0) > 0
+    )
+    if (!hayFootprint) return null
+    let unidad: string | undefined
+    sitios.features.some((f) => {
+      const u = f.properties.resumen_torre?.[variableActiva]?.ultima_medicion?.unidad
+      if (u) unidad = u
+      return !!u
+    })
+    const [min, max] = TORRE_VARIABLE_RANGES[variableActiva] ?? [0, 0]
+    return {
+      variableLabel: TORRE_VARIABLE_LABELS[variableActiva] ?? variableActiva,
+      min,
+      max,
+      unidad,
+    }
+  }, [sitios, categoria, torreVariable])
 
   // Refs con los valores más recientes: se usan para reconstruir el
   // choropleth después de un setStyle (que borra sources/layers del mapa).
@@ -125,12 +175,16 @@ export function GeoMap({ onSelectSitio }: Props) {
   const nivelRef = useRef(nivel)
   const sitiosRef = useRef(sitios)
   const onSelectSitioRef = useRef(onSelectSitio)
+  const categoriaRef = useRef(categoria)
+  const torreVariableRef = useRef(torreVariable)
   resumenDataRef.current = resumenData
   metricRef.current = metric
   mapViewModeRef.current = mapViewMode
   nivelRef.current = nivel
   sitiosRef.current = sitios
   onSelectSitioRef.current = onSelectSitio
+  categoriaRef.current = categoria
+  torreVariableRef.current = torreVariable
 
   // Initialize map once
   useEffect(() => {
@@ -232,7 +286,10 @@ export function GeoMap({ onSelectSitio }: Props) {
       } else {
         return
       }
-      map.once('style.load', () => syncChoropleth(map))
+      map.once('style.load', () => {
+        syncChoropleth(map)
+        syncFootprint(map)
+      })
     }
     restyle()
     // syncChoropleth lee siempre los valores más recientes vía refs
@@ -302,6 +359,70 @@ export function GeoMap({ onSelectSitio }: Props) {
     if (map.getSource(RESUMEN_SOURCE_ID)) map.removeSource(RESUMEN_SOURCE_ID)
   }
 
+  // Círculo de footprint (footprint_x_90, en metros) alrededor de cada torre
+  // -solo aplica en modo "sitios" con metodología torre y el toggle activo-.
+  function syncFootprint(map: maplibregl.Map) {
+    const removeFootprint = () => {
+      if (map.getLayer(FOOTPRINT_FILL_LAYER)) map.removeLayer(FOOTPRINT_FILL_LAYER)
+      if (map.getLayer(FOOTPRINT_OUTLINE_LAYER)) map.removeLayer(FOOTPRINT_OUTLINE_LAYER)
+      if (map.getSource(FOOTPRINT_SOURCE_ID)) map.removeSource(FOOTPRINT_SOURCE_ID)
+    }
+
+    const sitiosData = sitiosRef.current
+    if (categoriaRef.current !== 'torre' || mapViewModeRef.current !== 'sitios' || !sitiosData?.features.length) {
+      removeFootprint()
+      return
+    }
+
+    // El footprint se colorea por el valor de la variable ACTIVA (la que se
+    // eligió arriba en "Variable"), no por el tamaño del footprint en sí
+    // -eso ya lo expresa el radio del círculo-. El umbral [min, max] es fijo
+    // por variable (TORRE_VARIABLE_RANGES), no depende del rango filtrado,
+    // para que el color sea comparable entre años/regiones.
+    const variableActiva = torreVariableRef.current ?? 'co2_flux'
+    const circles = sitiosData.features
+      .map((f) => {
+        const radio = f.properties.resumen_torre?.[FOOTPRINT_VARIABLE]?.ultima_medicion?.valor
+        if (radio == null || radio <= 0) return null
+        const valor = f.properties.resumen_torre?.[variableActiva]?.ultima_medicion?.valor ?? null
+        return circlePolygon(f.geometry.coordinates, radio, { valor })
+      })
+      .filter((f): f is GeoJSON.Feature<GeoJSON.Polygon> => f != null)
+
+    const data: GeoJSON.FeatureCollection<GeoJSON.Polygon> = { type: 'FeatureCollection', features: circles }
+
+    const [min, max] = TORRE_VARIABLE_RANGES[variableActiva] ?? [0, 0]
+    const mid = (min + max) / 2
+    const fillColor =
+      min >= max
+        ? ['case', ['==', ['get', 'valor'], null], COLOR_NO_DATA, COLOR_MID]
+        : [
+            'case',
+            ['==', ['get', 'valor'], null],
+            COLOR_NO_DATA,
+            ['interpolate', ['linear'], ['get', 'valor'], min, COLOR_LOW, mid, COLOR_MID, max, COLOR_HIGH],
+          ]
+
+    if (map.getSource(FOOTPRINT_SOURCE_ID)) {
+      ;(map.getSource(FOOTPRINT_SOURCE_ID) as maplibregl.GeoJSONSource).setData(data as never)
+      map.setPaintProperty(FOOTPRINT_FILL_LAYER, 'fill-color', fillColor as never)
+      return
+    }
+    map.addSource(FOOTPRINT_SOURCE_ID, { type: 'geojson', data: data as never })
+    map.addLayer({
+      id: FOOTPRINT_FILL_LAYER,
+      type: 'fill',
+      source: FOOTPRINT_SOURCE_ID,
+      paint: { 'fill-color': fillColor as never, 'fill-opacity': 0.45 },
+    })
+    map.addLayer({
+      id: FOOTPRINT_OUTLINE_LAYER,
+      type: 'line',
+      source: FOOTPRINT_SOURCE_ID,
+      paint: { 'line-color': '#0f172a', 'line-width': 1.5, 'line-dasharray': [2, 1] },
+    })
+  }
+
   // Sync choropleth source/layers when data, mode or metric change
   useEffect(() => {
     if (!mapRef.current) return
@@ -332,9 +453,17 @@ export function GeoMap({ onSelectSitio }: Props) {
 
     // Color y etiqueta de la categoría activa: en "flujos" siguen siendo
     // los del gas elegido (sub-filtro propio de esa categoría); biomasa/cos
-    // tienen un único color fijo, sin sub-filtro.
+    // tienen un único color fijo, sin sub-filtro. "torre" también tiene
+    // sub-filtro (variable) pero un único color fijo -no hay una paleta por
+    // variable como GAS_COLORS, son 24 opciones-.
     const color = categoria === 'flujos' ? (GAS_COLORS[filters.gas] ?? GAS_COLORS.CO2) : CATEGORIA_COLORS[categoria]
-    const etiqueta = categoria === 'flujos' ? filters.gas : CATEGORIA_LABELS[categoria]
+    const torreVariableActiva = torreVariable ?? 'co2_flux'
+    const etiqueta =
+      categoria === 'flujos'
+        ? filters.gas
+        : categoria === 'torre'
+          ? TORRE_VARIABLE_LABELS[torreVariableActiva] ?? torreVariableActiva
+          : CATEGORIA_LABELS[categoria]
 
     // Los filtros geográficos/temporales/proyecto ya se aplicaron server-side
     // (sitiosFilters, vía useSitios). Solo queda descartar sitios sin datos
@@ -346,25 +475,50 @@ export function GeoMap({ onSelectSitio }: Props) {
         ? p.resumen_por_gas?.[filters.gas] != null
         : categoria === 'biomasa'
           ? p.resumen_biomasa != null
-          : p.resumen_cos != null
+          : categoria === 'torre'
+            ? p.resumen_torre?.[torreVariableActiva] != null
+            : p.resumen_cos != null
     })
 
     features.forEach((feature) => {
       const [lng, lat] = feature.geometry.coordinates
       const p = feature.properties
       const resumenActivo =
-        categoria === 'flujos' ? p.resumen_por_gas?.[filters.gas] : categoria === 'biomasa' ? p.resumen_biomasa : p.resumen_cos
+        categoria === 'flujos'
+          ? p.resumen_por_gas?.[filters.gas]
+          : categoria === 'biomasa'
+            ? p.resumen_biomasa
+            : categoria === 'torre'
+              ? p.resumen_torre?.[torreVariableActiva]
+              : p.resumen_cos
 
       const el = document.createElement('div')
-      el.style.cssText = `
-        width: 14px;
-        height: 14px;
-        border-radius: 50% 50% 50% 0;
-        transform: rotate(-45deg);
-        background: ${color};
-        border: 2px solid #0f172a;
-        cursor: pointer;
-      `
+      // "torre" se distingue del resto con un ícono de torre en vez del pin
+      // en forma de gota -representa una estructura física, no una medición
+      // puntual de gas/biomasa/suelo-.
+      if (categoria === 'torre') {
+        el.style.cssText = `
+          width: 26px;
+          height: 26px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 22px;
+          line-height: 1;
+          cursor: pointer;
+        `
+        el.textContent = '🗼'
+      } else {
+        el.style.cssText = `
+          width: 14px;
+          height: 14px;
+          border-radius: 50% 50% 50% 0;
+          transform: rotate(-45deg);
+          background: ${color};
+          border: 2px solid #0f172a;
+          cursor: pointer;
+        `
+      }
       const proyectos = p.proyectos.map((pr) => pr.nombre).join(', ') || '—'
       const ubicacion = [p.municipio, p.departamento].filter(Boolean).join(', ') || 'Sin datos'
       const altitud = p.altitud != null ? `${p.altitud.toFixed(0)} m s.n.m.` : 'Sin datos'
@@ -407,7 +561,21 @@ export function GeoMap({ onSelectSitio }: Props) {
 
       sitiosMarkersRef.current.push(marker)
     })
-  }, [sitios, filters.gas, mapViewMode, categoria])
+  }, [sitios, filters.gas, mapViewMode, categoria, torreVariable])
+
+  // Sync del círculo de footprint: el radio sale siempre de footprint_x_90,
+  // pero el color depende de la variable activa (torreVariable) -por eso sí
+  // es una dependencia acá, a diferencia del radio-.
+  useEffect(() => {
+    if (!mapRef.current) return
+    const map = mapRef.current
+    if (!map.isStyleLoaded()) {
+      map.once('load', () => syncFootprint(map))
+      return
+    }
+    syncFootprint(map)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sitios, mapViewMode, categoria, torreVariable])
 
   const breadcrumbItems = useMemo(() => {
     const items: { label: string; onClick?: () => void }[] = [
@@ -496,6 +664,15 @@ export function GeoMap({ onSelectSitio }: Props) {
           Regiones
         </button>
       </div>
+
+      {mapViewMode === 'sitios' && footprintLegendData && (
+        <FootprintLegend
+          variableLabel={footprintLegendData.variableLabel}
+          min={footprintLegendData.min}
+          max={footprintLegendData.max}
+          unidad={footprintLegendData.unidad}
+        />
+      )}
 
       {mapViewMode === 'regiones' && (
         <GeoBreadcrumb items={breadcrumbItems} onReset={resetDrill} showReset={departamento != null} />
