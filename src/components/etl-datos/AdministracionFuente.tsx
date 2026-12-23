@@ -5,6 +5,7 @@ import { fuentesService } from '@/services/fuentes.service'
 import { useUsuarios } from '@/hooks/useUsuarios'
 import { useRolActual } from '@/hooks/useRolActual'
 import { useAuthStore } from '@/store/useAuthStore'
+import { useFuenteDrawerStore } from '@/store/useFuenteDrawerStore'
 import type { FuenteDatos } from '@/types'
 
 function formatFechaHora(fecha: string) {
@@ -19,6 +20,7 @@ interface Props {
 export function AdministracionFuente({ fuenteId, fuenteActual }: Props) {
   const token = useAuthStore((s) => s.token)
   const { isAdmin } = useRolActual()
+  const openFuenteDrawer = useFuenteDrawerStore((s) => s.openDrawer)
   const queryClient = useQueryClient()
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -55,7 +57,28 @@ export function AdministracionFuente({ fuenteId, fuenteActual }: Props) {
 
   return (
     <div className="flex flex-col gap-4 mt-4">
-      <Card title="Fuente de datos">
+      <Card
+        title="Fuente de datos"
+        action={
+          fuenteActual?.estado === 'completo' ? (
+            <span
+              title="Ya no se puede editar: la fuente y el archivo quedan bloqueados una vez cargados los datos"
+              className="text-xs font-medium text-fg-subtle opacity-60 cursor-not-allowed"
+            >
+              ✎ Editar
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => fuenteActual && openFuenteDrawer({ fuente: fuenteActual })}
+              title="Editar fuente"
+              className="text-xs font-medium text-fg-muted hover:text-fg"
+            >
+              ✎ Editar
+            </button>
+          )
+        }
+      >
         <div className="flex flex-wrap gap-6">
           <div>
             <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider mb-1">Entidad</p>

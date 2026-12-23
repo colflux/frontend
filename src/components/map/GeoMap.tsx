@@ -574,7 +574,6 @@ export function GeoMap({ onSelectSitio }: Props) {
       return
     }
     syncFootprint(map)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sitios, mapViewMode, categoria, torreVariable])
 
   const breadcrumbItems = useMemo(() => {

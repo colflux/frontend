@@ -3,14 +3,14 @@ import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 
 import { etlService } from '@/services/etl.service'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useThemeStore } from '@/store/useThemeStore'
-import type { CamposDestinoResponse, ValorConteo, ValorInvalidoConteo } from '@/types'
+import type { CamposDestinoResponse, ColumnaMapeadaBronce, ValorConteo, ValorInvalidoConteo } from '@/types'
 
 interface Props {
   fuenteId: number
   cargaId: number
   hoja: string
   columna: string
-  columnaMapeada: { modelo_destino: string; campo_destino: string } | null
+  columnaMapeada: ColumnaMapeadaBronce | null
   columnasDisponibles: string[]
   camposDestino: CamposDestinoResponse | null
   onClose: () => void
@@ -25,6 +25,19 @@ interface Props {
 const TIPOS_NUMERICOS = new Set(['FloatField', 'DecimalField', 'IntegerField', 'PositiveIntegerField', 'PositiveSmallIntegerField', 'SmallIntegerField', 'BigIntegerField'])
 const BARRA_COLOR = '#198A77'
 const MAX_CATEGORIAS = 12
+
+// Ícono de "aplicando…" para los botones de corrección -ver `corregir`,
+// `corregirGrupoMasivo` y `aplicarRegex`-, mientras se espera la respuesta
+// del backend (que puede incluir el polling de revalidación completo en el
+// caso de la regex, varios segundos).
+function Spinner() {
+  return (
+    <svg className="animate-spin h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none">
+      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+    </svg>
+  )
+}
 
 // Modal de corrección masiva (click en el badge "⚠ Validación N" de
 // BronceTable.tsx): en vez de corregir celda por celda, agrupa los valores
@@ -61,16 +74,33 @@ export function CorregirMasivoModal({
   const [separadorSimple, setSeparadorSimple] = useState('_')
   const [ignorarInicio, setIgnorarInicio] = useState(0)
   const [ignorarFin, setIgnorarFin] = useState(0)
+  const [cambiandoEstrategia, setCambiandoEstrategia] = useState(false)
 
+  // Devuelve la cantidad de valores inválidos que quedaron tras recargar -lo
+  // usan `corregir`/`corregirGrupoMasivo` para saber si ya no queda nada por
+  // corregir en esta columna y cerrar el panel solos (ver `cerrarSiYaNoHayErrores`).
   const cargar = useCallback(() => {
-    etlService
+    return etlService
       .valoresInvalidosColumnaBronce(token ?? '', fuenteId, cargaId, hoja, columna)
       .then((res) => {
         setValores(res.valores)
         setError(null)
+        return res.valores.length
       })
-      .catch((err) => setError(err instanceof Error ? err.message : 'No se pudo cargar los valores inválidos.'))
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'No se pudo cargar los valores inválidos.')
+        return null
+      })
   }, [token, fuenteId, cargaId, hoja, columna])
+
+  // Da un momento para que se vea el "✓ Ninguna celda..." antes de cerrar
+  // solo -cerrar de inmediato se siente como que no pasó nada-.
+  const cerrarSiYaNoHayErrores = useCallback(
+    (cantidadRestante: number | null) => {
+      if (cantidadRestante === 0) setTimeout(onClose, 900)
+    },
+    [onClose]
+  )
 
   useEffect(() => {
     cargar()
@@ -169,8 +199,16 @@ export function CorregirMasivoModal({
     ? camposDestino?.modelos[columnaMapeada.modelo_destino]?.find((c) => c.nombre === columnaMapeada.campo_destino)
     : undefined
   const esNumerico = campoInfo ? TIPOS_NUMERICOS.has(campoInfo.tipo_raw) : false
+  const choicesCampo = campoInfo?.choices ?? []
 
-  const gruposValores = useMemo(() => clasificarValoresInvalidos(valores, esNumerico), [valores, esNumerico])
+  const gruposValores = clasificarValoresInvalidos(valores, esNumerico)
+
+  // Mientras hay una corrección en curso (de cualquiera de las 3 vías:
+  // valor puntual, grupo masivo o regex) se deshabilita TODA la sección de
+  // abajo -incluido el panel de regex, aunque no sea el que está
+  // aplicando- para que el usuario no dispare una segunda corrección en
+  // paralelo sobre la misma columna mientras la primera todavía no terminó.
+  const ocupado = guardando !== null || aplicandoGrupo !== null || aplicandoRegex
 
   // Caso frecuente: "nombre de unidad de muestreo/experimental" viene vacío
   // pero el dato está embebido en "codigo_metadato". Si esa columna existe en
@@ -195,13 +233,13 @@ export function CorregirMasivoModal({
     }
   }
 
-  const datosGrafica = useMemo(() => {
+  const datosGrafica = (() => {
     if (!distribucion || !distribucion.length) return []
     if (esNumerico) return histogramaNumerico(distribucion)
     return distribucion
       .slice(0, MAX_CATEGORIAS)
       .map((v) => ({ etiqueta: v.valor === '' ? '(vacío)' : v.valor, total: v.total }))
-  }, [distribucion, esNumerico])
+  })()
 
   async function corregir(valorAnterior: string | null, forzarVacio = false) {
     const clave = valorAnterior ?? ''
@@ -212,7 +250,7 @@ export function CorregirMasivoModal({
     try {
       await etlService.corregirColumnaBronceMasivo(token ?? '', fuenteId, cargaId, hoja, columna, valorAnterior, valorNuevo)
       onCorregido()
-      cargar()
+      cerrarSiYaNoHayErrores(await cargar())
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo aplicar la corrección.')
     } finally {
@@ -236,11 +274,30 @@ export function CorregirMasivoModal({
         await etlService.corregirColumnaBronceMasivo(token ?? '', fuenteId, cargaId, hoja, columna, v.valor, grupo.transformar(v.valor))
       }
       onCorregido()
-      cargar()
+      cerrarSiYaNoHayErrores(await cargar())
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo aplicar la corrección masiva.')
     } finally {
       setAplicandoGrupo(null)
+    }
+  }
+
+  // Alterna MapeoColumna.estrategia_invalido entre 'bloquear' (default) y
+  // 'aceptar' -ver el campo en app/models/datos.py-: con 'aceptar', un valor
+  // fuera de catálogo (ej. "Intacto" para estado_conservacion) deja de
+  // bloquear la fila -se promueve con el valor crudo tal cual, marcado como
+  // advertencia (no error) para corregir después sin perder el dato ya cargado.
+  async function cambiarEstrategiaInvalido(nueva: string) {
+    setCambiandoEstrategia(true)
+    setError(null)
+    try {
+      await etlService.cambiarEstrategiaInvalidoColumnaBronce(token ?? '', fuenteId, cargaId, hoja, columna, nueva)
+      onCorregido()
+      await cargar()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cambiar la estrategia de validación.')
+    } finally {
+      setCambiandoEstrategia(false)
     }
   }
 
@@ -288,13 +345,43 @@ export function CorregirMasivoModal({
           </button>
         </div>
 
+        {choicesCampo.length > 0 && columnaMapeada && (
+          <div className="flex items-center justify-between gap-3 bg-surface border border-border rounded-md px-3 py-2.5">
+            <div>
+              <p className="text-xs font-semibold text-fg">Valores fuera de catálogo</p>
+              <p className="text-[11px] text-fg-muted mt-0.5">
+                {columnaMapeada.estrategia_invalido === 'aceptar'
+                  ? 'Se aceptan tal cual vienen del archivo — no bloquean la fila, quedan marcadas para revisar.'
+                  : 'Bloquean la fila hasta corregirlas (comportamiento por defecto).'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={cambiandoEstrategia}
+              onClick={() =>
+                cambiarEstrategiaInvalido(columnaMapeada.estrategia_invalido === 'aceptar' ? 'bloquear' : 'aceptar')
+              }
+              className="shrink-0 bg-panel border border-border hover:text-fg text-fg-muted disabled:opacity-50 text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
+            >
+              {cambiandoEstrategia
+                ? 'Aplicando…'
+                : columnaMapeada.estrategia_invalido === 'aceptar'
+                  ? 'Volver a bloquear'
+                  : 'Aceptar sin bloquear'}
+            </button>
+          </div>
+        )}
+
         {error && (
           <div className="bg-red-50 dark:bg-red-950/30 border border-red-500 rounded-md px-3 py-2 text-sm text-red-700 dark:text-red-400">
             {error}
           </div>
         )}
 
-        <div className="overflow-y-auto flex flex-col gap-2.5">
+        <fieldset
+          disabled={ocupado}
+          className="overflow-y-auto flex flex-col gap-2.5 min-w-0 border-0 p-0 m-0 disabled:opacity-60"
+        >
           {valores === null ? (
             <p className="text-sm text-fg-muted">Cargando…</p>
           ) : valores.length === 0 ? (
@@ -333,9 +420,15 @@ export function CorregirMasivoModal({
                             type="button"
                             onClick={() => corregirGrupoMasivo(grupo)}
                             disabled={aplicandoGrupo === grupo.key}
-                            className="bg-brand-teal hover:bg-brand-teal-dark disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 bg-brand-teal hover:bg-brand-teal-dark disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
                           >
-                            {aplicandoGrupo === grupo.key ? 'Aplicando…' : grupo.textoAccionMasiva}
+                            {aplicandoGrupo === grupo.key ? (
+                              <>
+                                <Spinner /> Aplicando…
+                              </>
+                            ) : (
+                              grupo.textoAccionMasiva
+                            )}
                           </button>
                         </div>
                       )}
@@ -343,15 +436,29 @@ export function CorregirMasivoModal({
                       {grupo.valores.map((v) => {
                         const clave = v.valor ?? ''
                         return (
-                          <div key={clave} className="border border-border rounded-lg p-3 flex flex-col gap-2 bg-surface">
+                          <div
+                            key={clave}
+                            className={`border rounded-lg p-3 flex flex-col gap-2 bg-surface ${
+                              v.bloqueante === false ? 'border-sky-400' : 'border-border'
+                            }`}
+                          >
                             <div className="flex items-center justify-between gap-2 text-sm">
                               <span className="font-semibold text-fg">
                                 {v.valor === null || v.valor === '' ? <em className="text-fg-muted">(vacío)</em> : v.valor}
                               </span>
-                              <span className="bg-emerald-500 text-white rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
+                              <span
+                                className={`text-white rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${
+                                  v.bloqueante === false ? 'bg-sky-400' : 'bg-emerald-500'
+                                }`}
+                              >
                                 {v.total} {v.total === 1 ? 'fila' : 'filas'}
                               </span>
                             </div>
+                            {v.bloqueante === false && (
+                              <p className="text-xs text-sky-700 dark:text-sky-400">
+                                ℹ Aceptado — no bloquea la fila, pero se puede corregir igual.
+                              </p>
+                            )}
                             {v.mensaje && <p className="text-xs text-emerald-700 dark:text-emerald-400">{v.mensaje}</p>}
                             {v.sugerencia && (
                               <button
@@ -363,20 +470,43 @@ export function CorregirMasivoModal({
                               </button>
                             )}
                             <div className="flex items-center gap-2">
-                              <input
-                                value={correcciones[clave] ?? ''}
-                                onChange={(e) => setCorrecciones((prev) => ({ ...prev, [clave]: e.target.value }))}
-                                onKeyDown={(e) => e.key === 'Enter' && corregir(v.valor)}
-                                placeholder="Valor correcto…"
-                                className="flex-1 border border-brand-teal rounded-md px-2.5 py-1.5 text-sm bg-panel text-fg focus:outline-none"
-                              />
+                              {choicesCampo.length > 0 ? (
+                                <select
+                                  value={correcciones[clave] ?? ''}
+                                  onChange={(e) => setCorrecciones((prev) => ({ ...prev, [clave]: e.target.value }))}
+                                  className="flex-1 border border-brand-teal rounded-md px-2.5 py-1.5 text-sm bg-panel text-fg focus:outline-none"
+                                >
+                                  <option value="" disabled>
+                                    Elegí el valor correcto…
+                                  </option>
+                                  {choicesCampo.map((c) => (
+                                    <option key={c.valor} value={c.valor}>
+                                      {c.etiqueta}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  value={correcciones[clave] ?? ''}
+                                  onChange={(e) => setCorrecciones((prev) => ({ ...prev, [clave]: e.target.value }))}
+                                  onKeyDown={(e) => e.key === 'Enter' && corregir(v.valor)}
+                                  placeholder="Valor correcto…"
+                                  className="flex-1 border border-brand-teal rounded-md px-2.5 py-1.5 text-sm bg-panel text-fg focus:outline-none"
+                                />
+                              )}
                               <button
                                 type="button"
                                 onClick={() => corregir(v.valor)}
                                 disabled={guardando === clave || !(correcciones[clave] ?? '').trim()}
-                                className="bg-brand-teal hover:bg-brand-teal-dark disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
+                                className="inline-flex items-center gap-1.5 bg-brand-teal hover:bg-brand-teal-dark disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
                               >
-                                {guardando === clave ? 'Aplicando…' : `Corregir ${v.total === 1 ? 'fila' : 'todas'}`}
+                                {guardando === clave ? (
+                                  <>
+                                    <Spinner /> Aplicando…
+                                  </>
+                                ) : (
+                                  `Corregir ${v.total === 1 ? 'fila' : 'todas'}`
+                                )}
                               </button>
                               <button
                                 type="button"
@@ -453,9 +583,15 @@ export function CorregirMasivoModal({
                                 type="button"
                                 onClick={aplicarRegex}
                                 disabled={aplicandoRegex || !columnaOrigenRegex || !patronEfectivo}
-                                className="bg-brand-teal hover:bg-brand-teal-dark disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
+                                className="inline-flex items-center gap-1.5 bg-brand-teal hover:bg-brand-teal-dark disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
                               >
-                                {aplicandoRegex ? 'Aplicando…' : 'Aplicar y revalidar'}
+                                {aplicandoRegex ? (
+                                  <>
+                                    <Spinner /> Aplicando…
+                                  </>
+                                ) : (
+                                  'Aplicar y revalidar'
+                                )}
                               </button>
                             </div>
                           ) : (
@@ -688,7 +824,8 @@ export function CorregirMasivoModal({
                                               type="button"
                                               onClick={() =>
                                                 setReglasAlternativas((prev) => {
-                                                  const { [grupo.segmentos]: _omit, ...resto } = prev
+                                                  const resto = { ...prev }
+                                                  delete resto[grupo.segmentos]
                                                   return resto
                                                 })
                                               }
@@ -732,7 +869,7 @@ export function CorregirMasivoModal({
               )
             })
           )}
-        </div>
+        </fieldset>
 
         {datosGrafica.length > 1 && (
           <div className="border border-border rounded-lg p-3 flex flex-col gap-1 bg-surface">

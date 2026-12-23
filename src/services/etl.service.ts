@@ -1,5 +1,6 @@
 import type {
   AnalizarFuenteResponse,
+  CambiarEstrategiaInvalidoColumnaBronceResponse,
   CamposDestinoResponse,
   CorregirColumnaBronceMasivoResponse,
   EditarCeldaBronceResponse,
@@ -252,6 +253,24 @@ export const etlService = {
         regex_patron: regexPatron,
         regex_patrones_alternativos: regexPatronesAlternativos ?? [],
       }),
+    }),
+
+  // Cambia si una columna bloquea la fila o acepta y continúa cuando el
+  // valor de origen no matchea el catálogo (choices/FK) -ver
+  // MapeoColumna.estrategia_invalido y CeldaBronce.advertencia-. Revalida y
+  // promueve toda la carga, mismo patrón que corregirColumnaBronceMasivo.
+  cambiarEstrategiaInvalidoColumnaBronce: (
+    token: string,
+    fuenteId: number,
+    cargaId: number,
+    hoja: string,
+    columna: string,
+    estrategiaInvalido: string
+  ): Promise<CambiarEstrategiaInvalidoColumnaBronceResponse> =>
+    fetchJson(`${API_BASE}/fuentes-datos/${fuenteId}/carga/${cargaId}/bronce/columna/estrategia-invalido/`, {
+      method: 'PATCH',
+      headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hoja, columna, estrategia_invalido: estrategiaInvalido }),
     }),
 
   verificarExistencia: (

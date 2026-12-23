@@ -100,11 +100,6 @@ export function FuentesTable({ fuentes, proyectos, proyectoFiltro, onProyectoFil
     setOffset(0)
   }
 
-  function handleEditar(f: FuenteDatos) {
-    if (f.estado === 'completo') return
-    openFuenteDrawer({ fuente: f })
-  }
-
   function handleConfirmarBorrar() {
     if (!fuenteABorrar) return
     eliminarFuente.mutate(fuenteABorrar.id, { onSuccess: () => setFuenteABorrar(null) })
@@ -226,6 +221,7 @@ export function FuentesTable({ fuentes, proyectos, proyectoFiltro, onProyectoFil
                 const completa = f.estado === 'completo'
                 const cargaId = f.ultima_carga_importada_id
                 const cargaBronceId = f.carga_bronce_pendiente_id
+                const cargaBronceCompletaId = f.carga_bronce_completa_id
                 return (
                   <tr key={f.id} className="border-t border-border">
                     <td className="px-3.5 py-2.5">
@@ -272,6 +268,14 @@ export function FuentesTable({ fuentes, proyectos, proyectoFiltro, onProyectoFil
                           >
                             🥉
                           </Link>
+                        ) : cargaBronceCompletaId ? (
+                          <Link
+                            to={`/etl/upload-bronce?fuente=${f.id}&carga=${cargaBronceCompletaId}`}
+                            title="Bronce completo — 100% de las filas ya se promovieron, pero todavía no pasó a la capa silver"
+                            className="w-8 h-8 flex items-center justify-center rounded-md bg-sky-600 text-white"
+                          >
+                            🥈
+                          </Link>
                         ) : canStartEtl(f) ? (
                           <Link
                             to={`/etl/upload-bronce?fuente=${f.id}`}
@@ -311,24 +315,6 @@ export function FuentesTable({ fuentes, proyectos, proyectoFiltro, onProyectoFil
                             </button>
                           )
                         })()}
-
-                        {completa ? (
-                          <span
-                            title="Ya no se puede editar: la fuente y el archivo quedan bloqueados una vez cargados los datos"
-                            className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-fg-subtle opacity-40 cursor-not-allowed"
-                          >
-                            ✎
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleEditar(f)}
-                            title="Editar fuente"
-                            className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-fg-muted hover:text-fg"
-                          >
-                            ✎
-                          </button>
-                        )}
 
                         {!completa || isAdmin ? (
                           <button

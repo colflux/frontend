@@ -3,7 +3,7 @@ import { CorregirMasivoModal } from './CorregirMasivoModal'
 import { DatosTableFilterInput } from './DatosTableFilterInput'
 import { MapeoColumnaBronceSelector } from './MapeoColumnaBronceSelector'
 import { ENTIDAD_MAP } from '@/utils/catalogoModel'
-import type { CamposDestinoResponse, EstadoFilaBronce, FilaBronceDatos } from '@/types'
+import type { CamposDestinoResponse, ColumnaMapeadaBronce, EstadoFilaBronce, FilaBronceDatos } from '@/types'
 
 // Vista tipo "Excel" de la capa bronce (ver
 // tasks/inprogress/rediseno-carga-flujos-co2-staging-bronce.md en el repo
@@ -18,16 +18,12 @@ function colorDeModelo(modelo: string | undefined): string {
   return ENTIDAD_MAP[modelo]?.color ?? '#374151'
 }
 
-interface ColumnaMapeada {
-  modelo_destino: string
-  campo_destino: string
-}
-
 interface Props {
   columnas: string[]
   filas: FilaBronceDatos[]
   erroresPorColumna: Record<string, number>
-  columnasMapeadas: Record<string, ColumnaMapeada>
+  advertenciasPorColumna: Record<string, number>
+  columnasMapeadas: Record<string, ColumnaMapeadaBronce>
   filtros: Record<string, string>
   onFiltroChange: (columna: string, valor: string) => void
   onEditarCelda: (filaIdx: number, columna: string, valor: string) => void
@@ -73,6 +69,7 @@ export function BronceTable({
   columnas,
   filas,
   erroresPorColumna,
+  advertenciasPorColumna,
   columnasMapeadas,
   filtros,
   onFiltroChange,
@@ -220,6 +217,7 @@ export function BronceTable({
             <th className="border-b border-r border-border" />
             {columnas.map((col) => {
               const errores = erroresPorColumna[col] || 0
+              const advertencias = advertenciasPorColumna[col] || 0
               return (
                 <th key={col} className="px-2 py-1 text-left border-b border-r border-border">
                   {errores > 0 ? (
@@ -231,6 +229,16 @@ export function BronceTable({
                     >
                       ⚠ Validación
                       <span className="bg-amber-500 text-white rounded-full px-1.5 text-[10px] font-bold">{errores}</span>
+                    </button>
+                  ) : advertencias > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setColumnaCorrigiendo(col)}
+                      title="Valores fuera de catálogo ya aceptados (no bloquean la fila) — ver y corregir si hace falta"
+                      className="inline-flex items-center gap-1 bg-panel border border-sky-400 rounded-md px-2 py-1 text-[11px] font-semibold text-sky-700 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
+                    >
+                      ℹ Revisar
+                      <span className="bg-sky-400 text-white rounded-full px-1.5 text-[10px] font-bold">{advertencias}</span>
                     </button>
                   ) : (
                     <button
@@ -307,7 +315,7 @@ export function BronceTable({
                 return (
                   <td
                     key={col}
-                    title={celda?.error || undefined}
+                    title={celda?.error || celda?.advertencia || undefined}
                     onClick={() =>
                       fila.estado !== 'promovido' &&
                       setEditando({ filaIdx: fila.fila_idx, columna: col, valor: celda?.valor ?? '' })
@@ -315,7 +323,9 @@ export function BronceTable({
                     className={`px-3 py-1.5 border-b border-r text-fg max-w-[240px] overflow-hidden text-ellipsis cursor-pointer ${
                       celda?.error
                         ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/30'
-                        : 'border-border'
+                        : celda?.advertencia
+                          ? 'border-sky-400 bg-sky-50 dark:bg-sky-950/20'
+                          : 'border-border'
                     } ${guardando ? 'opacity-50' : ''}`}
                   >
                     {celda?.valor ?? ''}

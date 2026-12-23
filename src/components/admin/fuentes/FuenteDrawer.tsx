@@ -314,6 +314,16 @@ export function FuenteDrawer() {
                 corresponde y subirlo — el sistema lo agrega a promedios diarios antes de guardarlo.
               </p>
             </div>
+          ) : editingFuente ? (
+            <div className="flex flex-col gap-1.5">
+              <label className={labelClass}>Archivo de origen</label>
+              <p className="text-sm text-fg-muted break-all bg-surface border border-border rounded-md px-3 py-2">
+                {url || 'Sin enlace/ruta registrado.'}
+              </p>
+              <span className="text-xs text-fg-muted">
+                Solo de referencia: una vez cargados los datos, el archivo/enlace de origen ya no se edita acá.
+              </span>
+            </div>
           ) : (
             <>
               <div className="flex flex-col gap-1.5">

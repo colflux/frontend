@@ -6,6 +6,7 @@ import { BronceMapaPuntos } from '@/components/etl-datos/BronceMapaPuntos'
 import { BronceTable } from '@/components/etl-datos/BronceTable'
 import { ReporteGeneralFuente } from '@/components/etl-datos/ReporteGeneralFuente'
 import { AdministracionFuente } from '@/components/etl-datos/AdministracionFuente'
+import { FuenteDrawer } from '@/components/admin/fuentes/FuenteDrawer'
 import { etlService } from '@/services/etl.service'
 import { useFuentesDropdown } from '@/hooks/useFuentesDropdown'
 import { useAuthStore } from '@/store/useAuthStore'
@@ -374,6 +375,7 @@ export function EtlUploadBronce() {
                     columnas={columnas}
                     filas={bronceData.filas}
                     erroresPorColumna={bronceData.errores_por_columna}
+                    advertenciasPorColumna={bronceData.advertencias_por_columna}
                     columnasMapeadas={bronceData.columnas_mapeadas}
                     filtros={filtrosHoja}
                     onFiltroChange={handleFiltroChange}
@@ -418,6 +420,8 @@ export function EtlUploadBronce() {
           )}
         </>
       )}
+
+      <FuenteDrawer />
     </div>
   )
 }

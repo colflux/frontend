@@ -748,12 +748,21 @@ export type EstadoFilaBronce = 'pendiente' | 'valido' | 'invalido' | 'promovido'
 export interface CeldaBronceValor {
   valor: string | null
   error: string | null
+  // No bloqueante -ver MapeoColumna.estrategia_invalido='aceptar'-: la fila
+  // se promueve igual con este valor crudo, pero queda visible para corregir.
+  advertencia?: string | null
 }
 
 export interface FilaBronceDatos {
   fila_idx: number
   estado: EstadoFilaBronce
   celdas: Record<string, CeldaBronceValor>
+}
+
+export interface ColumnaMapeadaBronce {
+  modelo_destino: string
+  campo_destino: string
+  estrategia_invalido: string | null
 }
 
 export interface ListarBronceResponse {
@@ -763,7 +772,8 @@ export interface ListarBronceResponse {
   limit: number
   filas: FilaBronceDatos[]
   errores_por_columna: Record<string, number>
-  columnas_mapeadas: Record<string, { modelo_destino: string; campo_destino: string }>
+  advertencias_por_columna: Record<string, number>
+  columnas_mapeadas: Record<string, ColumnaMapeadaBronce>
 }
 
 export interface ValorConteo {
@@ -803,10 +813,23 @@ export interface ValorInvalidoConteo {
   total: number
   mensaje: string | null
   sugerencia: string | null
+  // true = bloquea la fila (error); false = ya aceptado, no bloqueante
+  // (advertencia, ver MapeoColumna.estrategia_invalido='aceptar').
+  bloqueante: boolean
 }
 
 export interface ValoresInvalidosColumnaBronceResponse {
   valores: ValorInvalidoConteo[]
+}
+
+export interface CambiarEstrategiaInvalidoColumnaBronceResponse {
+  ok: true
+  resumen: {
+    ok: boolean
+    hojas_bloqueadas?: string[]
+    filas_promovidas?: number
+    modelos?: Record<string, number[]>
+  }
 }
 
 export interface CorregirColumnaBronceMasivoResponse {
@@ -884,6 +907,7 @@ export interface FuenteDatos {
   created_at: string
   ultima_carga_importada_id: number | null
   carga_bronce_pendiente_id: number | null
+  carga_bronce_completa_id: number | null
 }
 
 export interface FuentesDropdownResponse {
