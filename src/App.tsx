@@ -4,6 +4,8 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Home } from '@/pages/Home'
 import { MapaInteractivo } from '@/pages/MapaInteractivo'
+import { Capas } from '@/pages/Capas'
+import { MultiMapa } from '@/pages/MultiMapa'
 import { DashboardIndicadores } from '@/pages/DashboardIndicadores'
 import { Participacion } from '@/pages/Participacion'
 import { ReportarFormulario } from '@/pages/ReportarFormulario'
@@ -44,6 +46,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/mapas" element={<MapaInteractivo />} />
+            <Route path="/capas" element={<Capas />} />
+            <Route path="/multi-mapa" element={<MultiMapa />} />
             <Route path="/dashboard" element={<DashboardIndicadores />} />
             <Route path="/reportar" element={<Participacion />} />
             <Route path="/reportar/formulario" element={<ReportarFormulario />} />

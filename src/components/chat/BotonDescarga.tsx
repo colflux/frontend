@@ -4,7 +4,7 @@ import { useAuthStore } from '@/store/useAuthStore'
 import type { NivelAcceso } from '@/types'
 import { nombreArchivo } from '@/utils/archivosSubidos'
 
-const NIVELES_CON_DESCARGA: NivelAcceso[] = ['reportador', 'admin']
+const NIVELES_CON_DESCARGA: NivelAcceso[] = ['reportador', 'admin', 'super_admin']
 
 interface Props {
   archivo: string

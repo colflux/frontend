@@ -7,6 +7,10 @@ import { useFuenteDrawerStore } from '@/store/useFuenteDrawerStore'
 import { useUsuarioDrawerStore } from '@/store/useUsuarioDrawerStore'
 import { useEliminarFuente } from '@/hooks/useFuenteMutations'
 import { useRolActual } from '@/hooks/useRolActual'
+import {
+  useCrearSolicitudAccesoFuenteDatos,
+  useSolicitudesAccesoFuenteDatos,
+} from '@/hooks/useSolicitudesAccesoFuenteDatos'
 import type { FuenteDatos, ProyectoResumen } from '@/types'
 
 interface Props {
@@ -62,7 +66,9 @@ export function FuentesTable({ fuentes, proyectos, proyectoFiltro, onProyectoFil
   const openFuenteDrawer = useFuenteDrawerStore((s) => s.openDrawer)
   const openUsuarioDrawer = useUsuarioDrawerStore((s) => s.openDrawer)
   const eliminarFuente = useEliminarFuente()
-  const { isAdmin } = useRolActual()
+  const { isAdmin, isSuperAdmin, usuario } = useRolActual()
+  const { data: solicitudesAcceso } = useSolicitudesAccesoFuenteDatos()
+  const crearSolicitudAcceso = useCrearSolicitudAccesoFuenteDatos()
 
   const [busqueda, setBusqueda] = useState('')
   const [tipoFiltro, setTipoFiltro] = useState('')
@@ -277,6 +283,34 @@ export function FuentesTable({ fuentes, proyectos, proyectoFiltro, onProyectoFil
                         ) : (
                           <span className="text-xs text-fg-muted">No aplica carga</span>
                         )}
+
+                        {isAdmin && !isSuperAdmin && f.institucion && f.institucion.id !== usuario?.institucion && (() => {
+                          const solicitud = solicitudesAcceso?.find(
+                            (s) => s.fuente_datos === f.id && s.solicitante === usuario?.id
+                          )
+                          if (solicitud?.estado === 'pendiente') {
+                            return (
+                              <span
+                                title="Ya tienes una solicitud pendiente sobre esta fuente"
+                                className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-fg-subtle opacity-40 cursor-not-allowed"
+                              >
+                                🔑
+                              </span>
+                            )
+                          }
+                          if (solicitud?.estado === 'aprobada') return null
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => crearSolicitudAcceso.mutate({ fuente_datos: f.id })}
+                              disabled={crearSolicitudAcceso.isPending}
+                              title={`Pedir acceso de editor (fuente de ${f.institucion.nombre})`}
+                              className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-fg-muted hover:text-fg disabled:opacity-50"
+                            >
+                              🔑
+                            </button>
+                          )
+                        })()}
 
                         {completa ? (
                           <span

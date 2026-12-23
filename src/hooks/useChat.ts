@@ -11,7 +11,7 @@ const makeId = () => `msg-${++nextId}`
 // Deben coincidir con lo que acepta el asistente (carga_documentos.py).
 export const FORMATOS_DOCUMENTO = '.pdf,.docx,.xlsx,.csv,.txt,.md,.jpg,.jpeg,.png,.webp'
 const MAX_MB_DOCUMENTO = 25
-const NIVELES_CON_CARGA: NivelAcceso[] = ['reportador', 'admin']
+const NIVELES_CON_CARGA: NivelAcceso[] = ['reportador', 'admin', 'super_admin']
 
 const BIENVENIDA_RESPALDO =
   'Hola, soy el asistente de COLFLUX. Pregúntame por un lugar y un dato, o por un término que no conozcas.'

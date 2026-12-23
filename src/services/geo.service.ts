@@ -3,6 +3,8 @@ import type {
   SitiosFilters,
   SerieResponse,
   SeriesFilters,
+  SerieTorreResponse,
+  SerieTorreFilters,
   GeoNivel,
   GeoResumenFeatureCollection,
   GeoResumenFilters,
@@ -51,6 +53,18 @@ export const geoService = {
     const res = await fetch(url)
     if (!res.ok) throw new Error(`API error ${res.status}: ${url}`)
     return res.json() as Promise<SerieResponse>
+  },
+
+  getSeriesTorre: async (filters: SerieTorreFilters): Promise<SerieTorreResponse> => {
+    const params = new URLSearchParams(
+      Object.entries(filters)
+        .filter(([, v]) => v != null)
+        .map(([k, v]) => [k, String(v)])
+    )
+    const url = `${GEO_API_BASE}/series-torre/?${params.toString()}`
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`API error ${res.status}: ${url}`)
+    return res.json() as Promise<SerieTorreResponse>
   },
 
   getResumenCategorico: async (

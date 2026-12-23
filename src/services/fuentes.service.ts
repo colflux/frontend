@@ -1,4 +1,10 @@
-import type { FuenteDatos, FuenteDatosPayload, FuentesDropdownResponse } from '@/types'
+import type {
+  FuenteDatos,
+  FuenteDatosPayload,
+  FuentesDropdownResponse,
+  HistorialFuenteDatosEntry,
+  ReporteFuenteDatos,
+} from '@/types'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8001/api'
 
@@ -52,6 +58,32 @@ export const fuentesService = {
       headers: { Authorization: `Token ${token}` },
     })
     if (!res.ok && res.status !== 204) throw new Error(await parseErrorMessage(res, `Error ${res.status}`))
+  },
+
+  getReporte: async (token: string, fuenteId: number): Promise<ReporteFuenteDatos> => {
+    const res = await fetch(`${API_BASE}/fuentes-datos-crud/${fuenteId}/reporte/`, {
+      headers: { Authorization: `Token ${token}` },
+    })
+    if (!res.ok) throw new Error(await parseErrorMessage(res, `Error ${res.status}`))
+    return res.json() as Promise<ReporteFuenteDatos>
+  },
+
+  getHistorial: async (token: string, fuenteId: number): Promise<HistorialFuenteDatosEntry[]> => {
+    const res = await fetch(`${API_BASE}/fuentes-datos-crud/${fuenteId}/historial/`, {
+      headers: { Authorization: `Token ${token}` },
+    })
+    if (!res.ok) throw new Error(await parseErrorMessage(res, `Error ${res.status}`))
+    return res.json() as Promise<HistorialFuenteDatosEntry[]>
+  },
+
+  asignarRevisor: async (token: string, fuenteId: number, revisorId: number | null): Promise<FuenteDatos> => {
+    const res = await fetch(`${API_BASE}/fuentes-datos-crud/${fuenteId}/asignar_revisor/`, {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({ revisor_id: revisorId }),
+    })
+    if (!res.ok) throw new Error(await parseErrorMessage(res, `Error ${res.status}`))
+    return res.json() as Promise<FuenteDatos>
   },
 
   uploadArchivoFuente: async (token: string, fuenteId: number, archivo: File): Promise<{ url: string }> => {

@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/useAppStore'
+import { buildRangoFechas } from '@/utils/geoFilters'
 import type { GeoResumenFilters, ReporteGeoFilters } from '@/types'
 
 // Filtros geográficos/proyecto/año compartidos por biomasa, COS, MOM e
@@ -8,7 +9,7 @@ import type { GeoResumenFilters, ReporteGeoFilters } from '@/types'
 // x ya es la fecha de instalación misma-.
 export function useReporteFiltros(incluirFecha = true): ReporteGeoFilters {
   const proyectoId = useAppStore((s) => s.filters.proyectoId)
-  const year = useAppStore((s) => s.filters.year)
+  const filters = useAppStore((s) => s.filters)
   const region = useAppStore((s) => s.region)
   const departamento = useAppStore((s) => s.departamento)
   const municipio = useAppStore((s) => s.municipio)
@@ -20,9 +21,12 @@ export function useReporteFiltros(incluirFecha = true): ReporteGeoFilters {
   if (departamento) filtros.departamento = departamento.id
   if (municipio) filtros.municipio = municipio.id
   if (vereda) filtros.vereda = vereda.id
-  if (incluirFecha && year != null) {
-    filtros.desde = `${year}-01-01`
-    filtros.hasta = `${year}-12-31`
+  if (incluirFecha) {
+    const rango = buildRangoFechas(filters)
+    if (rango) {
+      filtros.desde = rango.desde
+      filtros.hasta = rango.hasta
+    }
   }
   return filtros
 }

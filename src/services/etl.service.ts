@@ -1,6 +1,7 @@
 import type {
   AnalizarFuenteResponse,
   CamposDestinoResponse,
+  CorregirColumnaBronceMasivoResponse,
   EditarCeldaBronceResponse,
   EstadoImportacionResponse,
   FkChoicesResponse,
@@ -9,8 +10,11 @@ import type {
   MapeoAutomaticoResponse,
   MapeoColumnaPayload,
   PostMapeoResponse,
+  PuntosGeograficosBronceResponse,
   RegexSugeridoResponse,
+  RemapearColumnaRegexBronceResponse,
   ValoresColumnaBronceResponse,
+  ValoresInvalidosColumnaBronceResponse,
   VerificarExistenciaResponse,
 } from '@/types'
 
@@ -163,6 +167,18 @@ export const etlService = {
       { headers: { Authorization: `Token ${token}` } }
     ),
 
+  // Coordenadas de las filas ya cargadas en bronce (columnas "latitud"/
+  // "longitud" mapeadas, iguales en las 4 metodologías) — alimenta el mapa
+  // que acompaña la "vista tipo Excel" en EtlUploadBronce.tsx.
+  puntosGeograficosBronce: (
+    token: string,
+    fuenteId: number,
+    cargaId: number
+  ): Promise<PuntosGeograficosBronceResponse> =>
+    fetchJson(`${API_BASE}/fuentes-datos/${fuenteId}/carga/${cargaId}/bronce/puntos-geograficos/`, {
+      headers: { Authorization: `Token ${token}` },
+    }),
+
   editarCeldaBronce: (
     token: string,
     fuenteId: number,
@@ -176,6 +192,66 @@ export const etlService = {
       method: 'PATCH',
       headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ hoja, fila_idx: filaIdx, columna, valor }),
+    }),
+
+  // Valores únicos con error (con conteo y mensaje) de una columna bronce —
+  // alimenta el modal de corrección masiva (click en el badge "⚠ Validación N"
+  // de BronceTable.tsx), para agrupar valores inválidos repetidos en vez de
+  // corregirlos celda por celda.
+  valoresInvalidosColumnaBronce: (
+    token: string,
+    fuenteId: number,
+    cargaId: number,
+    hoja: string,
+    columna: string
+  ): Promise<ValoresInvalidosColumnaBronceResponse> =>
+    fetchJson(
+      `${API_BASE}/fuentes-datos/${fuenteId}/carga/${cargaId}/bronce/columna/valores-invalidos/?hoja=${encodeURIComponent(hoja)}&columna=${encodeURIComponent(columna)}`,
+      { headers: { Authorization: `Token ${token}` } }
+    ),
+
+  corregirColumnaBronceMasivo: (
+    token: string,
+    fuenteId: number,
+    cargaId: number,
+    hoja: string,
+    columna: string,
+    valorAnterior: string | null,
+    valorNuevo: string
+  ): Promise<CorregirColumnaBronceMasivoResponse> =>
+    fetchJson(`${API_BASE}/fuentes-datos/${fuenteId}/carga/${cargaId}/bronce/columna/corregir-masivo/`, {
+      method: 'PATCH',
+      headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hoja, columna, valor_anterior: valorAnterior, valor_nuevo: valorNuevo }),
+    }),
+
+  // Cambia el origen de un campo ya mapeado a OTRA columna del archivo,
+  // extrayendo el valor con una regex -ej. "nombre_unidad_muestreo" viene
+  // vacío pero el nombre está embebido en "codigo_metadato". El llamador
+  // debe re-disparar procesarBronce/estadoImportacion después (mismo patrón
+  // que handleMapearColumna en EtlUploadBronce.tsx).
+  remapearColumnaRegexBronce: (
+    token: string,
+    fuenteId: number,
+    cargaId: number,
+    hoja: string,
+    modeloDestino: string,
+    campoDestino: string,
+    columnaOrigen: string,
+    regexPatron: string,
+    regexPatronesAlternativos?: string[]
+  ): Promise<RemapearColumnaRegexBronceResponse> =>
+    fetchJson(`${API_BASE}/fuentes-datos/${fuenteId}/carga/${cargaId}/bronce/columna/remapear-regex/`, {
+      method: 'POST',
+      headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        hoja,
+        modelo_destino: modeloDestino,
+        campo_destino: campoDestino,
+        columna_origen: columnaOrigen,
+        regex_patron: regexPatron,
+        regex_patrones_alternativos: regexPatronesAlternativos ?? [],
+      }),
     }),
 
   verificarExistencia: (

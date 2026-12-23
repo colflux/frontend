@@ -3,13 +3,14 @@ import { useRolActual } from '@/hooks/useRolActual'
 
 const ITEMS = [
   { to: '/mapas', icon: '🗺️', label: 'Mapa' },
+  { to: '/capas', icon: '🧩', label: 'Capas' },
+  { to: '/multi-mapa', icon: '🔳', label: 'Multi' },
   { to: '/dashboard', icon: '📊', label: 'Indicadores' },
 ]
 
 const SOON_ITEMS = [
   { icon: '🤖', label: 'Insights' },
   { icon: '📡', label: 'Sensores' },
-  { icon: '🧩', label: 'Capas' },
   { icon: '⬇️', label: 'Descargas' },
   { icon: '⭐', label: 'Favoritos' },
 ]

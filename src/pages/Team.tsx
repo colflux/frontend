@@ -2,6 +2,8 @@ import { Navigate } from 'react-router-dom'
 import { useRolActual } from '@/hooks/useRolActual'
 import { useUsuarios } from '@/hooks/useUsuarios'
 import { InstitucionesAdmin } from '@/components/admin/team/InstitucionesAdmin'
+import { PanelSeguimiento } from '@/components/admin/team/PanelSeguimiento'
+import { SolicitudesAccesoFuenteDatosAdmin } from '@/components/admin/team/SolicitudesAccesoFuenteDatosAdmin'
 import { SolicitudesNivelAdmin } from '@/components/admin/team/SolicitudesNivelAdmin'
 import { UsuariosTable } from '@/components/admin/team/UsuariosTable'
 import { UsuarioDrawer } from '@/components/admin/usuarios/UsuarioDrawer'
@@ -62,6 +64,26 @@ export function Team() {
           </p>
         </div>
         <SolicitudesNivelAdmin />
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <div>
+          <h2 className="text-lg font-bold text-fg">Solicitudes de acceso a fuentes de datos</h2>
+          <p className="text-sm text-fg-muted mt-1">
+            Pedidos de otros administradores para ser editores de una fuente de datos de tu institución.
+          </p>
+        </div>
+        <SolicitudesAccesoFuenteDatosAdmin />
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <div>
+          <h2 className="text-lg font-bold text-fg">Panel de seguimiento</h2>
+          <p className="text-sm text-fg-muted mt-1">
+            Por cada usuario de tu jurisdicción, qué fuentes de datos subió y en qué estado está cada una.
+          </p>
+        </div>
+        <PanelSeguimiento />
       </section>
 
       <section data-tour="team-instituciones" className="flex flex-col gap-4">

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { CorregirMasivoModal } from './CorregirMasivoModal'
 import { DatosTableFilterInput } from './DatosTableFilterInput'
 import { MapeoColumnaBronceSelector } from './MapeoColumnaBronceSelector'
 import { ENTIDAD_MAP } from '@/utils/catalogoModel'
@@ -43,6 +44,15 @@ interface Props {
     mapeoValores: Record<string, string>
   ) => void
   mapeandoColumna: string | null
+  onCorreccionMasiva: () => void
+  onRemapearRegex: (
+    columna: string,
+    modeloDestino: string,
+    campoDestino: string,
+    columnaOrigen: string,
+    regexPatron: string,
+    regexPatronesAlternativos?: string[]
+  ) => Promise<void>
 }
 
 const ESTADO_LABEL: Record<EstadoFilaBronce, string> = {
@@ -74,8 +84,69 @@ export function BronceTable({
   hoja,
   onMapearColumna,
   mapeandoColumna,
+  onCorreccionMasiva,
+  onRemapearRegex,
 }: Props) {
   const [editando, setEditando] = useState<{ filaIdx: number; columna: string; valor: string } | null>(null)
+  const [columnaCorrigiendo, setColumnaCorrigiendo] = useState<string | null>(null)
+  const scrollTrackRef = useRef<HTMLDivElement>(null)
+  const scrollBottomRef = useRef<HTMLDivElement>(null)
+  const [thumb, setThumb] = useState({ width: 0, left: 0 })
+
+  // Scrollbars nativas (::-webkit-scrollbar) dependen de la preferencia de
+  // macOS "Mostrar barras de desplazamiento" -si está en "Automáticamente"
+  // (overlay, el default), Chrome las oculta salvo durante una interacción
+  // activa y el estilo custom no aplica de forma confiable. Por eso la barra
+  // de arriba es una barra "falsa" (track + thumb con divs propios,
+  // arrastrable con el mouse) en vez de un segundo contenedor con overflow
+  // nativo: así siempre es visible, sin depender de la config del SO.
+  const recalcularThumb = useCallback(() => {
+    const scroll = scrollBottomRef.current
+    const track = scrollTrackRef.current
+    if (!scroll || !track) return
+    const trackWidth = track.clientWidth
+    let nuevo = { width: 0, left: 0 }
+    if (scroll.scrollWidth > scroll.clientWidth) {
+      const width = Math.max((scroll.clientWidth / scroll.scrollWidth) * trackWidth, 24)
+      const maxLeft = trackWidth - width
+      const left = (scroll.scrollLeft / (scroll.scrollWidth - scroll.clientWidth)) * maxLeft
+      nuevo = { width, left }
+    }
+    setThumb((anterior) =>
+      Math.abs(anterior.width - nuevo.width) < 0.5 && Math.abs(anterior.left - nuevo.left) < 0.5 ? anterior : nuevo
+    )
+  }, [])
+
+  useLayoutEffect(() => {
+    recalcularThumb()
+  }, [recalcularThumb, columnas, filas])
+
+  useLayoutEffect(() => {
+    window.addEventListener('resize', recalcularThumb)
+    return () => window.removeEventListener('resize', recalcularThumb)
+  }, [recalcularThumb])
+
+  function arrastrarThumb(eInicio: React.MouseEvent) {
+    const scroll = scrollBottomRef.current
+    const track = scrollTrackRef.current
+    if (!scroll || !track) return
+    const xInicio = eInicio.clientX
+    const scrollLeftInicio = scroll.scrollLeft
+    const trackWidth = track.clientWidth
+    const maxScroll = scroll.scrollWidth - scroll.clientWidth
+
+    function mover(eMove: MouseEvent) {
+      const deltaPx = eMove.clientX - xInicio
+      const deltaScroll = (deltaPx / trackWidth) * scroll!.scrollWidth
+      scroll!.scrollLeft = Math.min(Math.max(scrollLeftInicio + deltaScroll, 0), maxScroll)
+    }
+    function soltar() {
+      window.removeEventListener('mousemove', mover)
+      window.removeEventListener('mouseup', soltar)
+    }
+    window.addEventListener('mousemove', mover)
+    window.addEventListener('mouseup', soltar)
+  }
 
   if (!columnas.length) {
     return (
@@ -100,7 +171,22 @@ export function BronceTable({
   }
 
   return (
-    <div className="overflow-x-auto my-5 border border-border rounded-xl bg-panel">
+    <div className="my-5 border border-border rounded-xl bg-panel">
+      <div ref={scrollTrackRef} className="h-2.5 mx-px mt-px bg-surface rounded-full relative">
+        {thumb.width > 0 && (
+          <div
+            onMouseDown={arrastrarThumb}
+            className="absolute inset-y-0 rounded-full bg-brand-teal hover:bg-brand-teal-dark cursor-grab active:cursor-grabbing"
+            style={{ width: thumb.width, left: thumb.left }}
+          />
+        )}
+      </div>
+      <div
+        ref={scrollBottomRef}
+        className="overflow-x-auto [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-track]:bg-surface [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-brand-teal [&::-webkit-scrollbar-thumb:hover]:bg-brand-teal-dark"
+        style={{ scrollbarColor: '#198A77 transparent' }}
+        onScroll={recalcularThumb}
+      >
       <table className="border-collapse text-xs whitespace-nowrap w-full">
         <thead>
           <tr>
@@ -137,11 +223,25 @@ export function BronceTable({
               return (
                 <th key={col} className="px-2 py-1 text-left border-b border-r border-border">
                   {errores > 0 ? (
-                    <span className="inline-flex items-center gap-1 bg-panel border border-amber-500 rounded-md px-2 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                    <button
+                      type="button"
+                      onClick={() => setColumnaCorrigiendo(col)}
+                      title="Ver y corregir los valores inválidos de esta columna"
+                      className="inline-flex items-center gap-1 bg-panel border border-amber-500 rounded-md px-2 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                    >
                       ⚠ Validación
                       <span className="bg-amber-500 text-white rounded-full px-1.5 text-[10px] font-bold">{errores}</span>
-                    </span>
-                  ) : null}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setColumnaCorrigiendo(col)}
+                      title="Ninguna celda de esta columna tiene errores de validación — ver distribución de los datos"
+                      className="inline-flex items-center gap-1 bg-panel border border-brand-teal/40 rounded-md px-2 py-1 text-[11px] font-semibold text-brand-teal-dark dark:text-brand-teal-bright hover:bg-brand-teal/10 cursor-pointer"
+                    >
+                      ✓ Sin errores
+                    </button>
+                  )}
                 </th>
               )
             })}
@@ -226,6 +326,32 @@ export function BronceTable({
           ))}
         </tbody>
       </table>
+      </div>
+      {columnaCorrigiendo && fuenteId && cargaId && (
+        <CorregirMasivoModal
+          fuenteId={fuenteId}
+          cargaId={cargaId}
+          hoja={hoja}
+          columna={columnaCorrigiendo}
+          columnaMapeada={columnasMapeadas[columnaCorrigiendo] ?? null}
+          columnasDisponibles={columnas}
+          camposDestino={camposDestino}
+          onClose={() => setColumnaCorrigiendo(null)}
+          onCorregido={onCorreccionMasiva}
+          onRemapearRegex={(columnaOrigen, regexPatron, regexPatronesAlternativos) => {
+            const mapeada = columnasMapeadas[columnaCorrigiendo]
+            if (!mapeada) return Promise.resolve()
+            return onRemapearRegex(
+              columnaCorrigiendo,
+              mapeada.modelo_destino,
+              mapeada.campo_destino,
+              columnaOrigen,
+              regexPatron,
+              regexPatronesAlternativos
+            )
+          }}
+        />
+      )}
     </div>
   )
 }

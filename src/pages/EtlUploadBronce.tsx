@@ -2,11 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Card } from '@/components/common/Card'
+import { BronceMapaPuntos } from '@/components/etl-datos/BronceMapaPuntos'
 import { BronceTable } from '@/components/etl-datos/BronceTable'
+import { ReporteGeneralFuente } from '@/components/etl-datos/ReporteGeneralFuente'
+import { AdministracionFuente } from '@/components/etl-datos/AdministracionFuente'
 import { etlService } from '@/services/etl.service'
 import { useFuentesDropdown } from '@/hooks/useFuentesDropdown'
 import { useAuthStore } from '@/store/useAuthStore'
 import { downloadFile } from '@/utils/download'
+
+type Vista = 'datos' | 'reporte' | 'administracion'
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -58,6 +63,7 @@ export function EtlUploadBronce() {
       })
   }, [fuenteId, cargaId, token, setSearchParams])
 
+  const [vista, setVista] = useState<Vista>('datos')
   const [hojaActiva, setHojaActiva] = useState<string | null>(null)
   const [hojas, setHojas] = useState<string[]>([])
   const [filtrosPorHoja, setFiltrosPorHoja] = useState<Record<string, Record<string, string>>>({})
@@ -66,6 +72,10 @@ export function EtlUploadBronce() {
   const [mapeandoColumna, setMapeandoColumna] = useState<string | null>(null)
   const [descargando, setDescargando] = useState(false)
   const [descargarError, setDescargarError] = useState<string | null>(null)
+  // Dispara un refetch de los puntos del mapa cada vez que un mapeo o
+  // corrección puede haber cambiado "latitud"/"longitud" -ver los 3 lugares
+  // que lo incrementan más abajo, junto al invalidateQueries de 'bronce'.
+  const [geoRefrescar, setGeoRefrescar] = useState(0)
 
   async function handleDescargar() {
     if (!fuenteId || !cargaId) return
@@ -153,6 +163,7 @@ export function EtlUploadBronce() {
     try {
       await etlService.editarCeldaBronce(token ?? '', fuenteId, cargaId, hojaActiva, filaIdx, columna, valor)
       queryClient.invalidateQueries({ queryKey: ['bronce', fuenteId, cargaId, hojaActiva] })
+      setGeoRefrescar((n) => n + 1)
     } finally {
       setGuardandoCelda(null)
     }
@@ -196,6 +207,42 @@ export function EtlUploadBronce() {
         if (estado.estado === 'completado' || estado.estado === 'error') break
       }
       queryClient.invalidateQueries({ queryKey: ['bronce', fuenteId, cargaId, hojaActiva] })
+      setGeoRefrescar((n) => n + 1)
+    } finally {
+      setMapeandoColumna(null)
+    }
+  }
+
+  async function handleRemapearRegex(
+    columna: string,
+    modeloDestino: string,
+    campoDestino: string,
+    columnaOrigen: string,
+    regexPatron: string,
+    regexPatronesAlternativos?: string[]
+  ) {
+    if (!fuenteId || !cargaId || !hojaActiva) return
+    setMapeandoColumna(columna)
+    try {
+      await etlService.remapearColumnaRegexBronce(
+        token ?? '',
+        fuenteId,
+        cargaId,
+        hojaActiva,
+        modeloDestino,
+        campoDestino,
+        columnaOrigen,
+        regexPatron,
+        regexPatronesAlternativos
+      )
+      await etlService.procesarBronce(token ?? '', fuenteId, cargaId)
+      for (;;) {
+        await sleep(1200)
+        const estado = await etlService.estadoImportacion(token ?? '', fuenteId, cargaId)
+        if (estado.estado === 'completado' || estado.estado === 'error') break
+      }
+      queryClient.invalidateQueries({ queryKey: ['bronce', fuenteId, cargaId, hojaActiva] })
+      setGeoRefrescar((n) => n + 1)
     } finally {
       setMapeandoColumna(null)
     }
@@ -256,76 +303,119 @@ export function EtlUploadBronce() {
 
       {!procesando && !errorProceso && (
         <>
-          {hojas.length > 1 && (
-            <div className="flex flex-wrap gap-1.5 mt-3">
-              {hojas.map((hoja) => (
+          <div className="flex flex-wrap gap-1.5 mt-3">
+            {hojas.length > 1 &&
+              hojas.map((hoja) => (
                 <button
                   key={hoja}
                   type="button"
                   onClick={() => {
+                    setVista('datos')
                     setHojaActiva(hoja)
                     setOffset(0)
                   }}
-                  disabled={hoja === hojaActiva}
+                  disabled={vista === 'datos' && hoja === hojaActiva}
                   className={`text-xs font-semibold px-2.5 py-1.5 rounded-md border transition-colors ${
-                    hoja === hojaActiva
+                    vista === 'datos' && hoja === hojaActiva
                       ? 'bg-brand-teal-light dark:bg-brand-teal/10 border-brand-teal text-brand-teal-dark dark:text-brand-teal-bright cursor-default'
                       : 'bg-surface border-border text-fg-muted hover:text-fg'
                   }`}
                 >
-                  {hoja === hojaActiva ? '✓ ' : ''}
+                  {vista === 'datos' && hoja === hojaActiva ? '✓ ' : ''}
                   {hoja}
                 </button>
               ))}
-            </div>
+            {hojas.length > 1 && <div className="w-px bg-border mx-1 self-stretch" />}
+            <button
+              type="button"
+              onClick={() => setVista('reporte')}
+              disabled={vista === 'reporte'}
+              className={`text-xs font-semibold px-2.5 py-1.5 rounded-md border transition-colors ${
+                vista === 'reporte'
+                  ? 'bg-amber-100 dark:bg-amber-500/10 border-amber-500 text-amber-800 dark:text-amber-400 cursor-default'
+                  : 'bg-surface border-border text-fg-muted hover:text-fg'
+              }`}
+            >
+              {vista === 'reporte' ? '✓ ' : ''}Reporte General
+            </button>
+            <button
+              type="button"
+              onClick={() => setVista('administracion')}
+              disabled={vista === 'administracion'}
+              className={`text-xs font-semibold px-2.5 py-1.5 rounded-md border transition-colors ${
+                vista === 'administracion'
+                  ? 'bg-violet-100 dark:bg-violet-500/10 border-violet-500 text-violet-800 dark:text-violet-400 cursor-default'
+                  : 'bg-surface border-border text-fg-muted hover:text-fg'
+              }`}
+            >
+              {vista === 'administracion' ? '✓ ' : ''}Administración
+            </button>
+          </div>
+
+          {vista === 'reporte' && fuenteId && <ReporteGeneralFuente fuenteId={fuenteId} />}
+          {vista === 'administracion' && fuenteId && (
+            <AdministracionFuente fuenteId={fuenteId} fuenteActual={fuenteActual} />
           )}
 
-          {cargandoBronce ? (
-            <p className="text-sm text-fg-muted mt-4">Cargando filas…</p>
-          ) : bronceData ? (
+          {vista === 'datos' && (
             <>
-              <p className="text-xs text-fg-muted mt-3">
-                {bronceData.total.toLocaleString()} filas · click en una celda para corregirla
-              </p>
-              <BronceTable
-                columnas={columnas}
-                filas={bronceData.filas}
-                erroresPorColumna={bronceData.errores_por_columna}
-                columnasMapeadas={bronceData.columnas_mapeadas}
-                filtros={filtrosHoja}
-                onFiltroChange={handleFiltroChange}
-                onEditarCelda={handleEditarCelda}
-                guardandoCelda={guardandoCelda}
-                camposDestino={camposDestino ?? null}
-                fuenteId={fuenteId}
-                cargaId={cargaId}
-                hoja={hojaActiva ?? ''}
-                onMapearColumna={handleMapearColumna}
-                mapeandoColumna={mapeandoColumna}
-              />
-              <div className="flex items-center gap-2.5 mt-2">
-                <button
-                  type="button"
-                  disabled={offset === 0}
-                  onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                  className="bg-surface border border-border text-fg-muted hover:text-fg disabled:opacity-40 text-xs font-semibold px-3 py-1.5 rounded-md transition-colors"
-                >
-                  ← Anterior
-                </button>
-                <button
-                  type="button"
-                  disabled={offset + PAGE_SIZE >= bronceData.total}
-                  onClick={() => setOffset(offset + PAGE_SIZE)}
-                  className="bg-surface border border-border text-fg-muted hover:text-fg disabled:opacity-40 text-xs font-semibold px-3 py-1.5 rounded-md transition-colors"
-                >
-                  Siguiente →
-                </button>
-                <span className="text-xs text-fg-muted">
-                  {offset + 1}–{Math.min(offset + PAGE_SIZE, bronceData.total)} de {bronceData.total}
-                </span>
-              </div>
+              {fuenteId && cargaId && (
+                <BronceMapaPuntos fuenteId={fuenteId} cargaId={cargaId} refrescarToken={geoRefrescar} />
+              )}
+
+              {cargandoBronce ? (
+                <p className="text-sm text-fg-muted mt-4">Cargando filas…</p>
+              ) : bronceData ? (
+                <>
+                  <p className="text-xs text-fg-muted mt-3">
+                    {bronceData.total.toLocaleString()} filas · click en una celda para corregirla
+                  </p>
+                  <BronceTable
+                    columnas={columnas}
+                    filas={bronceData.filas}
+                    erroresPorColumna={bronceData.errores_por_columna}
+                    columnasMapeadas={bronceData.columnas_mapeadas}
+                    filtros={filtrosHoja}
+                    onFiltroChange={handleFiltroChange}
+                    onEditarCelda={handleEditarCelda}
+                    guardandoCelda={guardandoCelda}
+                    camposDestino={camposDestino ?? null}
+                    fuenteId={fuenteId}
+                    cargaId={cargaId}
+                    hoja={hojaActiva ?? ''}
+                    onMapearColumna={handleMapearColumna}
+                    mapeandoColumna={mapeandoColumna}
+                    onCorreccionMasiva={() => {
+                      queryClient.invalidateQueries({ queryKey: ['bronce', fuenteId, cargaId, hojaActiva] })
+                      setGeoRefrescar((n) => n + 1)
+                    }}
+                    onRemapearRegex={handleRemapearRegex}
+                  />
+                  <div className="flex items-center gap-2.5 mt-2">
+                    <button
+                      type="button"
+                      disabled={offset === 0}
+                      onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+                      className="bg-surface border border-border text-fg-muted hover:text-fg disabled:opacity-40 text-xs font-semibold px-3 py-1.5 rounded-md transition-colors"
+                    >
+                      ← Anterior
+                    </button>
+                    <button
+                      type="button"
+                      disabled={offset + PAGE_SIZE >= bronceData.total}
+                      onClick={() => setOffset(offset + PAGE_SIZE)}
+                      className="bg-surface border border-border text-fg-muted hover:text-fg disabled:opacity-40 text-xs font-semibold px-3 py-1.5 rounded-md transition-colors"
+                    >
+                      Siguiente →
+                    </button>
+                    <span className="text-xs text-fg-muted">
+                      {offset + 1}–{Math.min(offset + PAGE_SIZE, bronceData.total)} de {bronceData.total}
+                    </span>
+                  </div>
+                </>
+              ) : null}
             </>
-          ) : null}
+          )}
         </>
       )}
     </div>

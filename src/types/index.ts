@@ -2,6 +2,10 @@ export type GasType = 'CO2' | 'CH4' | 'N2O'
 
 export interface FilterState {
   year: number | null
+  // Mes (1-12) y día (1-31) acotan aún más el rango de fechas dentro del año
+  // elegido -solo tienen sentido si `year` está definido-.
+  month: number | null
+  day: number | null
   gas: GasType
   proyectoId: number | null
 }
@@ -10,13 +14,14 @@ export type MapViewMode = 'sitios' | 'regiones'
 
 // Metodología seleccionada en el panel de filtros: define qué recuadro de
 // filtros condicionales se muestra debajo de los filtros transversales.
-export type Metodologia = 'general' | 'biomasa' | 'cos' | 'flujos'
+export type Metodologia = 'general' | 'biomasa' | 'cos' | 'flujos' | 'torre'
 
 // Categoría de dato que consume el mapa (/api/geo/sitios/, /api/geo/resumen/):
 // "general" y "flujos" comparten la misma categoría "flujos" -la diferencia
 // entre esas dos metodologías es solo qué recuadro de filtros se muestra,
-// no qué datos trae el mapa-.
-export type CategoriaDato = 'flujos' | 'biomasa' | 'cos'
+// no qué datos trae el mapa-. "torre" es su propia categoría -desagregada
+// por variable de torre EC en vez de por gas-.
+export type CategoriaDato = 'flujos' | 'biomasa' | 'cos' | 'torre'
 
 // Selección de drill-down geográfico (departamento/municipio/vereda).
 // "vereda" agrupa también manzana: el backend no expone un nivel separado.
@@ -46,6 +51,29 @@ export interface SerieLectura {
 export interface SerieResponse {
   count: number
   resultados: SerieLectura[]
+}
+
+// ── mediciones crudas de torre EC (/api/geo/series-torre/) ──────────
+
+export interface SerieTorreLectura {
+  fecha: string
+  valor: number | null
+  unidad: string | null
+  variable: string
+  sitio_id: number
+  sitio_nombre: string
+}
+
+export interface SerieTorreResponse {
+  count: number
+  resultados: SerieTorreLectura[]
+}
+
+export interface SerieTorreFilters {
+  variable: string
+  sitio?: number
+  desde?: string
+  hasta?: string
 }
 
 export interface SeriesFilters {
@@ -112,6 +140,10 @@ export interface SitioProperties {
   resumen_por_gas: Partial<Record<GasType, ResumenGas>>
   resumen_biomasa: ResumenSimple | null
   resumen_cos: ResumenSimple | null
+  // Resumen desagregado por variable de torre EC (co2_flux, ustar,
+  // air_temperature…), mismo criterio que resumen_por_gas. Solo incluye
+  // las variables con muestras registradas en el sitio.
+  resumen_torre: Partial<Record<string, ResumenGas>>
 }
 
 export interface SitioFeature {
@@ -234,6 +266,9 @@ export interface GeoResumenFilters {
   // Código de la unidad (umol_m2_s, g_m2_h…): los promedios de flujos solo
   // tienen sentido dentro de una misma unidad.
   unidad?: string
+  // Variable de torre EC (MuestraTorre.tipo_variable) -solo aplica cuando
+  // categoria es "torre"-.
+  variable?: string
 }
 
 // Filtros de /api/geo/sitios/: los mismos que GeoResumenFilters salvo
@@ -740,6 +775,18 @@ export interface ValoresColumnaBronceResponse {
   valores: ValorConteo[]
 }
 
+export interface PuntoGeograficoBronce {
+  fila: number
+  lat: number
+  lon: number
+  etiqueta: string
+}
+
+export interface PuntosGeograficosBronceResponse {
+  puntos: PuntoGeograficoBronce[]
+  advertencia?: string
+}
+
 export interface EditarCeldaBronceResponse {
   ok: true
   fila: FilaBronceDatos
@@ -749,6 +796,32 @@ export interface EditarCeldaBronceResponse {
     filas_promovidas?: number
     modelos?: Record<string, number[]>
   }
+}
+
+export interface ValorInvalidoConteo {
+  valor: string | null
+  total: number
+  mensaje: string | null
+  sugerencia: string | null
+}
+
+export interface ValoresInvalidosColumnaBronceResponse {
+  valores: ValorInvalidoConteo[]
+}
+
+export interface CorregirColumnaBronceMasivoResponse {
+  ok: true
+  total_corregidas: number
+  resumen: {
+    ok: boolean
+    hojas_bloqueadas?: string[]
+    filas_promovidas?: number
+    modelos?: Record<string, number[]>
+  }
+}
+
+export interface RemapearColumnaRegexBronceResponse {
+  ok: true
 }
 
 // ── mapeo de columnas (/api/fuentes-datos/{id}/carga/{id}/mapeo/) ───
@@ -803,6 +876,8 @@ export interface FuenteDatos {
   responsable_id: number | null
   proyecto: ProyectoResumen | null
   institucion: Institucion | null
+  revisor_nombre: string
+  revisor_id: number | null
   sitio: null
   fecha_datos: string | null
   notas: string
@@ -814,6 +889,25 @@ export interface FuenteDatos {
 export interface FuentesDropdownResponse {
   fuentes: FuenteDatos[]
   proyectos: ProyectoResumen[]
+}
+
+// ── Reporte General y Administración de una fuente de datos ──
+
+export interface ReporteFuenteDatos {
+  total_cargas: number
+  total_filas: number
+  filas_por_hoja: { hoja: string; total: number }[]
+  filas_por_estado: { estado: string; total: number }[]
+  fecha_primera_carga: string | null
+  fecha_ultima_carga: string | null
+}
+
+export interface HistorialFuenteDatosEntry {
+  id: number
+  accion: string
+  detalle: string
+  usuario_nombre: string
+  created_at: string
 }
 
 // ── Formulario web: carga con mapeo asistido por IA (/api/ia-carga/*) ──
@@ -840,8 +934,11 @@ export interface FuenteDatosPayload {
 // ── responsables/reportadores (/api/responsables/, /api/usuarios/) ──
 
 // Cascada de nivel de acceso: cada uno incluye todo lo del anterior.
-// ciudadano < investigador < reportador < admin.
-export type NivelAcceso = 'ciudadano' | 'investigador' | 'reportador' | 'admin'
+// ciudadano < investigador < reportador < admin < super_admin.
+// admin gestiona datos/usuarios de su propia institución; super_admin no
+// tiene límite de institución (ver PermisoFuenteDatos/SolicitudAccesoFuenteDatos
+// para el acceso cruzado entre instituciones).
+export type NivelAcceso = 'ciudadano' | 'investigador' | 'reportador' | 'admin' | 'super_admin'
 
 export interface Responsable {
   id: number
@@ -882,6 +979,49 @@ export interface SolicitudNivel {
 export interface SolicitudNivelPayload {
   nivel_solicitado: NivelAcceso
   motivo?: string
+}
+
+// ── solicitudes de acceso a fuente de datos (/api/solicitudes-acceso-fuente/) ──
+
+export type EstadoSolicitudAccesoFuenteDatos = 'pendiente' | 'aprobada' | 'rechazada'
+
+export interface SolicitudAccesoFuenteDatos {
+  id: number
+  solicitante: number
+  solicitante_nombre: string
+  fuente_datos: number
+  fuente_datos_nombre: string
+  institucion_nombre: string | null
+  motivo: string
+  estado: EstadoSolicitudAccesoFuenteDatos
+  resuelta_por: number | null
+  created_at: string
+}
+
+export interface SolicitudAccesoFuenteDatosPayload {
+  fuente_datos: number
+  motivo?: string
+}
+
+// ── panel de seguimiento (/api/panel-seguimiento/) ────────────────────
+
+export interface PanelSeguimientoFuente {
+  id: number
+  nombre: string
+  estado: string
+  estado_label: string
+  institucion_nombre: string | null
+}
+
+export interface PanelSeguimientoUsuario {
+  usuario_id: number
+  usuario_nombre: string
+  institucion_nombre: string | null
+  fuentes: PanelSeguimientoFuente[]
+}
+
+export interface PanelSeguimiento {
+  usuarios: PanelSeguimientoUsuario[]
 }
 
 // ── proyectos (/api/proyectos/) ──────────────────────────────────────
