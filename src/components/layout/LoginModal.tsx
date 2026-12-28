@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useForgotPassword, useLogin, useRegistro } from '@/hooks/useAuth'
+import { Turnstile } from '@/components/common/Turnstile'
+import { captchaActivo } from '@/utils/turnstile'
 
 interface Props {
   open: boolean
@@ -16,6 +18,8 @@ export function LoginModal({ open, onClose }: Props) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
+  const [captcha, setCaptcha] = useState('')
+  const [reinicioCaptcha, setReinicioCaptcha] = useState(0)
 
   if (!open) return null
 
@@ -37,21 +41,28 @@ export function LoginModal({ open, onClose }: Props) {
     e.preventDefault()
     setError('')
     setMensaje('')
+    if (captchaActivo && !captcha) {
+      setError('Completa la verificación de seguridad.')
+      return
+    }
     try {
       if (modo === 'olvide') {
-        const { detail } = await forgotPassword.mutateAsync(correo.trim())
+        const { detail } = await forgotPassword.mutateAsync({ correo: correo.trim(), captcha })
         setMensaje(detail)
         return
       }
       if (modo === 'registro') {
-        await registro.mutateAsync({ nombre: nombre.trim(), correo: correo.trim(), password })
+        await registro.mutateAsync({ nombre: nombre.trim(), correo: correo.trim(), password, captcha })
       } else {
-        await login.mutateAsync({ correo: correo.trim(), password })
+        await login.mutateAsync({ correo: correo.trim(), password, captcha })
       }
       limpiar()
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al procesar la solicitud.')
+    } finally {
+      // Cada token de Turnstile sirve una sola vez: se pide uno nuevo tras cada envío.
+      if (captchaActivo) setReinicioCaptcha((n) => n + 1)
     }
   }
 
@@ -108,6 +119,7 @@ export function LoginModal({ open, onClose }: Props) {
               />
             </div>
           )}
+          <Turnstile accion={modo} onToken={setCaptcha} reinicio={reinicioCaptcha} />
           {error && (
             <div className="flex flex-col gap-1">
               <p className="text-sm font-semibold text-red-500">{error}</p>

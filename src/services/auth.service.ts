@@ -13,21 +13,21 @@ async function parseErrorMessage(res: Response, fallback: string): Promise<strin
 }
 
 export const authService = {
-  login: async (correo: string, password: string): Promise<LoginResponse> => {
+  login: async (correo: string, password: string, captcha?: string): Promise<LoginResponse> => {
     const res = await fetch(`${API_BASE}/auth/login/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ correo, password }),
+      body: JSON.stringify({ correo, password, ...(captcha ? { captcha } : {}) }),
     })
     if (!res.ok) throw new Error(await parseErrorMessage(res, `Error ${res.status}`))
     return res.json() as Promise<LoginResponse>
   },
 
-  registro: async (nombre: string, correo: string, password: string): Promise<LoginResponse> => {
+  registro: async (nombre: string, correo: string, password: string, captcha?: string): Promise<LoginResponse> => {
     const res = await fetch(`${API_BASE}/auth/registro/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nombre, correo, password }),
+      body: JSON.stringify({ nombre, correo, password, ...(captcha ? { captcha } : {}) }),
     })
     if (!res.ok) throw new Error(await parseErrorMessage(res, `Error ${res.status}`))
     return res.json() as Promise<LoginResponse>
@@ -49,11 +49,11 @@ export const authService = {
     return res.json() as Promise<Responsable>
   },
 
-  forgotPassword: async (correo: string): Promise<{ detail: string }> => {
+  forgotPassword: async (correo: string, captcha?: string): Promise<{ detail: string }> => {
     const res = await fetch(`${API_BASE}/auth/forgot-password/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ correo }),
+      body: JSON.stringify({ correo, ...(captcha ? { captcha } : {}) }),
     })
     if (!res.ok) throw new Error(await parseErrorMessage(res, `Error ${res.status}`))
     return res.json() as Promise<{ detail: string }>

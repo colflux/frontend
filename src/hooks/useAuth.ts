@@ -5,8 +5,8 @@ import { useAuthStore } from '@/store/useAuthStore'
 export function useLogin() {
   const setSesion = useAuthStore((s) => s.setSesion)
   return useMutation({
-    mutationFn: ({ correo, password }: { correo: string; password: string }) =>
-      authService.login(correo, password),
+    mutationFn: ({ correo, password, captcha }: { correo: string; password: string; captcha?: string }) =>
+      authService.login(correo, password, captcha),
     onSuccess: (data) => setSesion(data.token, data.usuario),
   })
 }
@@ -14,15 +14,25 @@ export function useLogin() {
 export function useRegistro() {
   const setSesion = useAuthStore((s) => s.setSesion)
   return useMutation({
-    mutationFn: ({ nombre, correo, password }: { nombre: string; correo: string; password: string }) =>
-      authService.registro(nombre, correo, password),
+    mutationFn: ({
+      nombre,
+      correo,
+      password,
+      captcha,
+    }: {
+      nombre: string
+      correo: string
+      password: string
+      captcha?: string
+    }) => authService.registro(nombre, correo, password, captcha),
     onSuccess: (data) => setSesion(data.token, data.usuario),
   })
 }
 
 export function useForgotPassword() {
   return useMutation({
-    mutationFn: (correo: string) => authService.forgotPassword(correo),
+    mutationFn: ({ correo, captcha }: { correo: string; captcha?: string }) =>
+      authService.forgotPassword(correo, captcha),
   })
 }
 
