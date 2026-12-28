@@ -27,6 +27,7 @@ services:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8001}
         VITE_MAP_STYLE: ${VITE_MAP_STYLE:-https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json}
         VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:80"
     profiles: [prod]
